@@ -84,3 +84,38 @@ Hai dev chịu source và test của thay đổi mình viết; Anh chủ trì b�
 ## Sử dụng danh mục chung
 
 Một menu mở workspace với các tab nhóm. Tỉnh/thành và xã/phường dùng bảng cây, mở cha mới tải con. Địa điểm có đường dẫn tỉnh → xã/phường → điểm đón trả. Tìm mã/tên có dấu hoặc không dấu lấy cả tổ tiên và mở đường dẫn đến kết quả. Loại xe có số chỗ trong props; tọa độ địa điểm chọn bằng ghim bản đồ.
+
+## Tổng hợp Use Case toàn hệ thống
+
+| Mã UC | Tác nhân | Tên Use Case | Đường dẫn chính |
+|---|---|---|---|
+| UC-01 | Khách vãng lai | Xem trang chủ, đổi ngôn ngữ (`vi`/`en`), mở menu điều hướng nhanh | `/` |
+| UC-02 | Khách vãng lai | Tra cứu danh sách và SĐT liên hệ các nhà xe đang hoạt động | `/carriers` |
+| UC-03 | Khách vãng lai / Khách | Tìm chuyến theo tuyến/địa điểm/ngày/giờ/nhà xe và xem bản đồ lộ trình | `/journeys` |
+| UC-04 | Mọi người dùng | Đăng nhập `username`/`password`, tùy chọn Ghi nhớ đăng nhập (`rememberMe`) | `/login` |
+| UC-05 | Mọi người dùng | Đổi mật khẩu (bắt buộc/chủ động) và xem hồ sơ tài khoản | `/account` |
+| UC-06 | Đã đăng nhập | Xem Dashboard cá nhân và biểu đồ phân bố theo vai trò | `/dashboard` |
+| UC-07 | Đã đăng nhập | Đăng xuất và vô hiệu hóa phiên hiện tại (`tokenVersion`) | `/login` |
+| UC-08 | Khách hàng | Xem báo giá chặng và gửi yêu cầu đặt chỗ `WEB PENDING` | `/journeys` |
+| UC-09 | Khách hàng | Theo dõi đơn của tôi, lịch sử thu/hoàn và liên hệ tài xế (`tel:`) | `/my-bookings` |
+| UC-10 | Khách hàng | Hủy đơn đặt chỗ của chính mình khi đủ điều kiện | `/my-bookings` |
+| UC-11 | Điều hành | Quản lý phương tiện (xe, biển số, sức chứa) trong scope nhà xe | `/operations/vehicles` |
+| UC-12 | Điều hành | Quản lý hồ sơ tài xế trong scope nhà xe | `/operations/drivers` |
+| UC-13 | Điều hành | Tạo/sửa mẫu tuyến, điểm dừng (offset/giá) và xem bản đồ lộ trình | `/operations/routes` |
+| UC-14 | Điều hành | Tạo chuyến (`DRAFT`), mở bán (`OPEN`), đổi phân công, xem bản đồ & hủy chuyến | `/operations/trips` |
+| UC-15 | Điều hành | Bật/tắt lịch chạy hằng ngày 7 ngày cho chuyến nguồn cố định | `/operations/trips` |
+| UC-16 | Điều hành | Tìm kiếm, lọc và xem chi tiết đơn đặt chỗ trong scope nhà xe | `/operations/bookings` |
+| UC-17 | Điều hành | Xác nhận giữ chỗ (`CONFIRMED`), từ chối, tạo đơn `PHONE` và hủy đơn | `/operations/bookings` |
+| UC-18 | Điều hành | Ghi nhận thu tiền (`PAYMENT`) và hoàn tiền (`REFUND`) thủ công | `/operations/bookings` |
+| UC-19 | Điều hành / Quản trị | Xem báo cáo doanh thu, lượt chỗ và biểu đồ phân bố theo ngày VN | `/operations/reports` |
+| UC-20 | Tài xế | Xem danh sách chuyến được phân công và thông tin xe/lộ trình | `/driver/trips` |
+| UC-21 | Tài xế | Xem danh sách hành khách đón/trả theo điểm dừng | `/driver/trips` |
+| UC-22 | Tài xế | Xác nhận tiến độ chuyến tuần tự `START` → `ARRIVE` → `DEPART` → `COMPLETE` | `/driver/trips` |
+| UC-23 | Quản trị | Quản lý tài khoản, trạng thái, mở khóa và đặt lại mật khẩu tạm | `/operations/accounts` |
+| UC-24 | Quản trị | Quản lý Role, Function, tài nguyên Menu/API và phạm vi nhà xe (Scope) | `/operations/access` |
+| UC-25 | Quản trị | Quản trị danh mục chung, cây tỉnh/xã và ghim tọa độ địa điểm trên bản đồ | `/operations/categories` |
+| UC-26 | Quản trị | Quản trị danh sách nhà xe | `/operations/carriers` |
+| UC-27 | Quản trị | Tra cứu tài liệu API Swagger (theo grant quản trị) | `/docs` |
+| UC-28 | Quản trị | Tra cứu Nhật ký API đã lọc, xem `traceId` và xuất cURL/Postman | `/operations/api-journal` |
+
+Chi tiết kịch bản kiểm thử tương ứng xem tại [Bộ test case nghiệp vụ](../05-ke-hoach/BO_TEST_CASE_NGHIEP_VU.md).
