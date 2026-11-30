@@ -2,7 +2,7 @@
 
 Học theo [phần từng thành viên](PHAN_CONG.md), [tổng quan](../01-bat-dau/TONG_QUAN_HE_THONG.md) và source được chỉ ở cuối mỗi nhóm câu hỏi. Câu trả lời dưới đây là mẫu nói ngắn; người trình bày phải chỉ ra được một màn hình, một method/query/test và giới hạn thật. Không học thuộc để nhận chức năng hoặc đóng góp chưa có.
 
-Đọc nhanh: [Lời thoại hai dev](#lời-thoại-trình-bày-của-hai-dev) → [chuẩn bị luồng](#chuẩn-bị-một-luồng-xuyên-suốt) → [hỏi sâu Q46–Q55](#phản-biện-theo-phần-của-hai-dev--q46-đến-q55). Q01–Q45 là bộ nền; phần cuối vẫn giữ yêu cầu báo cáo Word.
+Đọc nhanh: [Lời thoại hai dev](#lời-thoại-trình-bày-của-hai-dev) → [chuẩn bị luồng](#chuẩn-bị-một-luồng-xuyên-suốt) → [hỏi sâu Q46–Q55](#phản-biện-theo-phần-của-hai-dev--q46-đến-q55). Q01–Q45 là bộ nền; phần cuối vẫn giữ yêu cầu báo cáo Word. Bộ test case kiểm thử toàn bộ nghiệp vụ xem tại [bộ test case nghiệp vụ](BO_TEST_CASE_NGHIEP_VU.md), bộ ảnh chức năng mới nhất tại [ảnh chức năng](ANH_CHUC_NANG.md).
 
 [PowerPoint bảo vệ sản phẩm](bao-cao/Thuyet_trinh_VietRoute.pptx) có 28 slide, ảnh ứng dụng thật và Notes cho người nói. Điền thông tin sinh viên/giảng viên ở hai slide đầu trước buổi bảo vệ. Khi có khoảng 15 phút, tập nói ngắn các bảng kỹ thuật và dành thời gian cho luồng demo. Phần hỏi sâu tra nguồn trong Notes và bộ câu hỏi bên dưới. Bộ mẫu có 26 lịch cố định lặp đủ bảy ngày, thuộc bảy nhà xe. Có thể chọn tuyến Hà Nội–Hải Phòng của Duy Long để minh họa lọc giờ và kiểm chỗ. Chuẩn bị DB demo riêng cho thao tác ghi.
 
@@ -257,7 +257,7 @@ DB giữ BCrypt hash với salt/cost12, không giữ password thuần. Login dù
 
 ### Q09. JWT có mã hóa thông tin và có loại bỏ DB check không?
 
-JWT được ký HS256 để kiểm tính toàn vẹn, không coi payload là bí mật được mã hóa. App kiểm issuer/audience/thời hạn và account/tokenVersion/grant trong DB. Token30 phút không có nghĩa quyền bị thu hồi vẫn dùng30 phút; lần kiểm tiếp theo đọc trạng thái mới. Không lưu JWT vào localStorage.
+JWT được ký HS256 để kiểm tính toàn vẹn, không coi payload là bí mật được mã hóa. App kiểm issuer/audience/thời hạn và account/tokenVersion/grant trong DB. Khi đăng nhập có tùy chọn **Ghi nhớ đăng nhập** (`rememberMe`) để kéo dài thời hạn phiên qua cookie HttpOnly an toàn, nhưng thu hồi quyền hoặc đổi `tokenVersion` vẫn có hiệu lực ngay ở lần kiểm tiếp theo. Không lưu JWT vào `localStorage`.
 
 ### Q10. Có JWT rồi sao còn CSRF?
 

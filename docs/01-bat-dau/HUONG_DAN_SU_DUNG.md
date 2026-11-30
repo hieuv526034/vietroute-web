@@ -20,7 +20,7 @@ Danh sách đủ tài khoản, tên nhà xe và key cấu hình khởi tạo ở
 
 ## 2. Đăng nhập và quản lý phiên
 
-1. Bấm Đăng nhập hoặc mở `/login`. Nhập username và mật khẩu. Các form tài khoản vẫn nhận email liên hệ và không có bước xác minh email.
+1. Bấm Đăng nhập (trên desktop ở góc trên bên phải hoặc trong Menu; trên điện thoại ở thanh điều hướng dưới cùng hoặc Menu) hoặc mở `/login`. Nhập username và mật khẩu. Có thể tick **Ghi nhớ đăng nhập** nếu dùng thiết bị cá nhân để giữ phiên đăng nhập lâu hơn; trên máy dùng chung nên bỏ tick. Các form tài khoản vẫn nhận email liên hệ và không có bước xác minh email.
 2. Bấm nút đăng nhập một lần và chờ phản hồi. Khi thành công, ứng dụng mở trang phù hợp với quyền của bạn. Kiểm tên hiển thị ở góc trên trước khi thao tác.
 3. Nếu ứng dụng yêu cầu đổi mật khẩu, hoàn thành ở trang tài khoản trước khi tiếp tục. Nhập mật khẩu hiện tại, mật khẩu mới và phần xác nhận theo form. Đọc quy tắc ngay trên màn hình, đặt mật khẩu mới khác mật khẩu cũ.
 4. Khi không dùng nữa, mở menu tài khoản và chọn Đăng xuất. Trên máy dùng chung, đóng tab sau khi đăng xuất. Để minh họa hai vai trò cùng lúc, dùng hai profile trình duyệt hoặc cửa sổ riêng tư riêng biệt.
@@ -40,12 +40,12 @@ Quyền menu và quyền thao tác được kiểm riêng. Thấy màn danh sác
 
 ## 4. Khách hàng tìm chuyến
 
-1. Mở Tìm chuyến tại `/journeys`. Danh sách tự tải các chặng còn nhận đặt trong 31 ngày, tính cả hôm nay theo giờ Việt Nam. Chọn tỉnh/thành đi hoặc đến nếu muốn lọc.
+1. Mở Tìm chuyến tại `/journeys` (có nút **Hướng dẫn sử dụng** ngay đầu trang trên cả desktop và điện thoại). Danh sách tự tải các chặng còn nhận đặt trong 31 ngày, tính cả hôm nay theo giờ Việt Nam. Chọn tỉnh/thành đi hoặc đến nếu muốn lọc.
 2. Nếu biết điểm cụ thể, chọn xã/phường rồi điểm đón/trả sau khi danh sách con tải xong. Có thể tìm rộng theo tỉnh khi chưa chọn địa điểm chi tiết.
 3. Chọn ngày đón và số chỗ nếu cần. Ngày đón có thể khác ngày xuất phát từ đầu tuyến với hành trình qua đêm. Bạn có thể tìm một ngày trong phạm vi đặt trước dưới 730 ngày.
 4. Mở bộ lọc để chọn khoảng giờ đón, nhà xe, loại xe hoặc khoảng giá. Ví dụ chọn Hà Nội → Hải Phòng, ngày mai, từ 09:00 đến 10:00 để thấy lượt Duy Long 09:30 khi còn chỗ. Bấm Tìm chuyến.
 5. Đọc từng kết quả gồm nhà xe, giờ đón/trả, giá chặng và chỗ còn. Các trang kết quả dùng cùng bộ lọc đã áp dụng. Đổi lựa chọn trên form rồi bấm tìm để áp tiêu chí mới.
-6. Mở chi tiết chuyến hoặc báo giá. Kiểm lại đúng hai điểm và số chỗ trước khi đặt. Giá/chỗ được server kiểm lại ở bước đặt và xác nhận, có thể thay đổi khi người khác đặt cùng lúc.
+6. Mở chi tiết chuyến hoặc báo giá. Xem **Bản đồ lộ trình** trực quan hiển thị tuyến và các điểm dừng/đón/trả (dữ liệu tọa độ tĩnh từ danh mục địa điểm), kiểm lại đúng hai điểm và số chỗ trước khi đặt. Giá/chỗ được server kiểm lại ở bước đặt và xác nhận, có thể thay đổi khi người khác đặt cùng lúc.
 
 Nếu chưa thấy chuyến, thử bỏ khoảng giờ và địa điểm con rồi kiểm chiều đi và số chỗ. Khi mở chi tiết, ứng dụng kiểm lại chỗ và tình trạng đón để hiện nút đặt. Chuyến mở bán phải chưa tới giờ xuất phát. Chuyến đang chạy chỉ nhận đặt ở điểm chưa rời theo tiến độ tài xế.
 
@@ -108,7 +108,7 @@ Ví dụ đơn hai chỗ, 150.000 đồng/chỗ có tổng 300.000 đồng. Thu 
 2. Mở điểm dừng của tuyến. Chọn tỉnh → xã/phường → địa điểm cho từng điểm, đặt thứ tự từ đầu đến cuối.
 3. Điền số phút đến/rời tính từ giờ khởi hành đầu tuyến. Điểm sau phải có mốc phù hợp thứ tự hành trình. Chọn cho phép đón/trả theo hoạt động của điểm.
 4. Điền giá cộng dồn từ đầu tuyến. Giá chặng bằng chênh lệch giá cộng dồn hai đầu. Ví dụ A có giá 0, B 100.000 đồng và C 220.000 đồng thì A→C là 220.000 đồng/chỗ, B→C là 120.000 đồng/chỗ.
-5. Lưu và kiểm lại toàn bộ thứ tự, giờ, giá, đón/trả. Tạo mẫu riêng cho chiều về vì thứ tự điểm và giờ có thể khác.
+5. Lưu và kiểm lại toàn bộ thứ tự, giờ, giá, đón/trả cùng **Bản đồ lộ trình** hiển thị các điểm dừng trên tuyến. Tạo mẫu riêng cho chiều về vì thứ tự điểm và giờ có thể khác.
 
 Ví dụ để học chiều đi Hải Phòng→Hà Nội lúc 05:00–09:00, điểm đầu có offset 0 và điểm cuối có offset đến 240 phút. Khi tạo chiều về, chọn giờ khởi hành riêng và các offset đúng lịch dự kiến. Đổi mẫu tuyến không tự sửa các chuyến đã tạo snapshot trước đó.
 
@@ -116,7 +116,7 @@ Ví dụ để học chiều đi Hải Phòng→Hà Nội lúc 05:00–09:00, đ
 
 1. Mở `/operations/trips`, thêm chuyến từ mẫu tuyến hợp lệ. Chọn nhà xe, tuyến, ngày/giờ khởi hành theo giờ Việt Nam.
 2. Chọn xe và tài xế thuộc nhà xe, kiểm sức chứa. Danh sách phụ thuộc tải lại khi đổi nhà xe hoặc tuyến.
-3. Lưu chuyến nháp (`DRAFT`). Mở chi tiết xem snapshot các điểm, giờ đón/trả và giá, biển số/tài xế.
+3. Lưu chuyến nháp (`DRAFT`). Mở chi tiết xem snapshot các điểm, **Bản đồ lộ trình**, giờ đón/trả và giá, biển số/tài xế.
 4. Khi đủ điều kiện, bấm Mở bán để chuyển `OPEN`. Chuyến nháp chưa xuất hiện trong kết quả tìm chuyến công khai.
 5. Nếu sửa giờ, thực hiện khi chuyến còn nháp. Chuyến mở bán có thể đổi phân công/số chỗ trong điều kiện hệ thống cho phép, phải bảo đảm lịch và số chỗ đã xác nhận.
 6. Khi cần hủy chuyến trước lúc chạy, nhập lý do và kiểm ảnh hưởng tới đơn theo phản hồi của hệ thống. Đối chiếu đơn liên quan và khoản cần hoàn riêng.
@@ -138,7 +138,7 @@ Các nút tiến độ chỉ cho bước tiếp theo hợp lệ. Nếu người 
 
 1. Mở Dashboard hoặc `/operations/reports` khi có quyền. Chọn khoảng ngày và nhà xe cần xem. Ngày báo cáo tính theo ngày khởi hành của chuyến tại Việt Nam.
 2. Bấm Xem báo cáo để áp dụng bộ lọc. Đổi nhà xe trên form chỉ chuẩn bị tiêu chí mới, cần bấm xem để tính lại số liệu.
-3. Chuyển các tab tổng hợp/chi tiết đang có trên màn. Đọc tên chỉ tiêu và phạm vi trước khi so sánh.
+3. Chuyển các tab tổng hợp/chi tiết đang có trên màn và quan sát **biểu đồ phân bố** trực quan trên Dashboard hoặc Báo cáo. Đọc tên chỉ tiêu và phạm vi trước khi so sánh.
 4. Đối chiếu giá trị đơn, tiền đã thu, tiền đã hoàn và tiền ròng. Tiền ròng bằng đã thu trừ đã hoàn, khác giá trị tất cả đơn. “Lượt chỗ” có thể cộng qua nhiều chặng/đơn, khác số ghế vật lý của xe.
 5. Khi số liệu khác kỳ vọng, dùng cùng nhà xe, ngày khởi hành và trạng thái để mở lại đơn/chuyến cụ thể. Kiểm các sự kiện thu/hoàn và hủy trước khi kết luận sai báo cáo.
 
