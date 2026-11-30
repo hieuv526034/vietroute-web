@@ -2,6 +2,7 @@ package vn.vietroute.auth.service;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -59,12 +60,21 @@ public class JwtService {
 
     /** Vai trò trong JWT phục vụ mô tả; filter vẫn đọc DB để áp dụng khóa/thu hồi quyền ngay. */
     public UserDTO issue(User user) {
+        return issue(user, false);
+    }
+
+    /** Cấp JWT với thời hạn mở rộng khi người dùng chọn ghi nhớ đăng nhập. */
+    public UserDTO issue(User user, boolean rememberMe) {
         // Chặn cả lời gọi nội bộ: system không bao giờ được cấp JWT dù có lỗi ở caller.
         if (user.getId() == SystemActor.ID) {
             throw new BusinessException(ErrorCode.TOKEN_INVALID);
         }
         Instant now = Instant.now(clock);
-        Instant expires = now.plus(settings.getAccessTokenLifetime());
+        Duration lifetime = settings.getAccessTokenLifetime();
+        if (rememberMe && lifetime.compareTo(Duration.ofDays(7)) < 0) {
+            lifetime = Duration.ofDays(7);
+        }
+        Instant expires = now.plus(lifetime);
         JwtClaimsSet claims = JwtClaimsSet.builder()
             .issuer(settings.getJwtIssuer())
             .subject(user.getId().toString())

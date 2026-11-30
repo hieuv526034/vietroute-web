@@ -36,12 +36,19 @@
                 id="category-controls"
                 class="border-0 p-0 m-0 w-100"
             >
-                <div
-                    id="category-tabs"
-                    class="workspace-tabs"
-                    role="tablist"
-                    th:attr="aria-label=#{ui.category.group}"
-                ></div>
+                <div class="category-tabs-bar">
+                    <div
+                        id="category-tabs"
+                        class="workspace-tabs"
+                        role="tablist"
+                        th:attr="aria-label=#{ui.category.group}"
+                    ></div>
+                    <div
+                        id="category-group-actions"
+                        class="category-group-actions"
+                        hidden
+                    ></div>
+                </div>
                 <section
                     id="category-panel"
                     class="panel"
@@ -79,18 +86,20 @@
                                     th:placeholder="#{ui.category.searchPlaceholder}"
                                 />
                             </div>
-                            <button
-                                type="submit"
-                                class="button"
-                                th:text="#{ui.location.searchButton}"
-                            ></button>
-                            <button
-                                id="category-clear-search"
-                                type="button"
-                                class="button button-outline"
-                                hidden
-                                th:text="#{ui.category.clearSearch}"
-                            ></button>
+                            <div class="toolbar-actions">
+                                <button
+                                    type="submit"
+                                    class="button"
+                                    th:text="#{ui.location.searchButton}"
+                                ></button>
+                                <button
+                                    id="category-clear-search"
+                                    type="button"
+                                    class="button button-outline"
+                                    hidden
+                                    th:text="#{ui.category.clearSearch}"
+                                ></button>
+                            </div>
                         </form>
                         <div
                             id="category-actions"
@@ -130,6 +139,7 @@
                                     ></th>
                                     <th
                                         scope="col"
+                                        class="table-actions"
                                         th:text="#{ui.category.actions}"
                                     ></th>
                                 </tr>
@@ -141,7 +151,7 @@
             </fieldset>
             <dialog
                 id="category-dialog"
-                class="workspace-dialog"
+                class="workspace-dialog category-detail-dialog"
                 aria-labelledby="category-editor-title"
             >
                 <fieldset
@@ -149,10 +159,16 @@
                     class="dialog-controls"
                 >
                     <div class="dialog-heading">
-                        <h2
-                            id="category-editor-title"
-                            th:text="#{ui.category.title}"
-                        ></h2>
+                        <div class="category-dialog-title-group">
+                            <h2
+                                id="category-editor-title"
+                                th:text="#{ui.category.title}"
+                            ></h2>
+                            <p
+                                id="category-editor-context"
+                                class="category-editor-context"
+                            ></p>
+                        </div>
                         <button
                             type="button"
                             class="dialog-close"
@@ -162,10 +178,6 @@
                             ×
                         </button>
                     </div>
-                    <p
-                        id="category-editor-context"
-                        class="form-help"
-                    ></p>
                     <div
                         id="category-form-feedback"
                         class="feedback"
@@ -174,10 +186,10 @@
                     ></div>
                     <form
                         id="category-form"
-                        class="dialog-form-grid"
+                        class="dialog-form-grid category-editor-grid"
                         novalidate
                     >
-                        <div>
+                        <div class="category-field">
                             <label
                                 for="category-code"
                                 th:text="#{ui.code}"
@@ -191,45 +203,7 @@
                                 required
                             />
                         </div>
-                        <div>
-                            <label
-                                for="category-name"
-                                th:text="#{ui.nameVi}"
-                            ></label>
-                            <input
-                                id="category-name"
-                                name="name"
-                                class="form-control"
-                                maxlength="120"
-                                required
-                            />
-                        </div>
-                        <div>
-                            <label
-                                for="category-name-en"
-                                th:text="#{ui.nameEn}"
-                            ></label>
-                            <input
-                                id="category-name-en"
-                                name="nameEn"
-                                class="form-control"
-                                maxlength="120"
-                            />
-                        </div>
-                        <div>
-                            <label
-                                for="category-description"
-                                th:text="#{ui.category.note}"
-                            ></label>
-                            <textarea
-                                id="category-description"
-                                name="description"
-                                class="form-control"
-                                maxlength="1000"
-                                rows="3"
-                            ></textarea>
-                        </div>
-                        <div>
+                        <div class="category-field">
                             <label
                                 for="category-order"
                                 th:text="#{ui.order}"
@@ -245,7 +219,45 @@
                                 required
                             />
                         </div>
-                        <label class="checkbox-label">
+                        <div class="category-field">
+                            <label
+                                for="category-name"
+                                th:text="#{ui.nameVi}"
+                            ></label>
+                            <input
+                                id="category-name"
+                                name="name"
+                                class="form-control"
+                                maxlength="120"
+                                required
+                            />
+                        </div>
+                        <div class="category-field">
+                            <label
+                                for="category-name-en"
+                                th:text="#{ui.nameEn}"
+                            ></label>
+                            <input
+                                id="category-name-en"
+                                name="nameEn"
+                                class="form-control"
+                                maxlength="120"
+                            />
+                        </div>
+                        <div class="category-field category-field-span">
+                            <label
+                                for="category-description"
+                                th:text="#{ui.category.note}"
+                            ></label>
+                            <textarea
+                                id="category-description"
+                                name="description"
+                                class="form-control"
+                                maxlength="1000"
+                                rows="2"
+                            ></textarea>
+                        </div>
+                        <label class="checkbox-label category-active-toggle category-field-span">
                             <input
                                 name="active"
                                 type="checkbox"
@@ -255,11 +267,12 @@
                         </label>
                         <div
                             id="category-props"
-                            class="dialog-form-grid"
+                            class="dialog-form-grid category-subcard category-field-span"
                             hidden
                         ></div>
                         <div
                             id="category-metadata"
+                            class="category-subcard category-field-span"
                             hidden
                         >
                             <label
@@ -269,8 +282,8 @@
                             <textarea
                                 id="category-group-props"
                                 name="metadata"
-                                class="form-control"
-                                rows="6"
+                                class="form-control category-metadata-input"
+                                rows="5"
                                 maxlength="8192"
                             ></textarea>
                         </div>

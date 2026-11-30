@@ -6,7 +6,7 @@
     <body>
         <section
             id="access-scopes-section"
-            class="card p-4"
+            class="panel"
             hidden
             aria-labelledby="scopes-title"
             th:fragment="scopes"
@@ -66,23 +66,25 @@
                             ></option>
                         </select>
                     </div>
-                    <button
-                        type="submit"
-                        class="button button-outline"
-                        th:text="#{ui.ops.filter}"
-                    ></button>
-                    <button
-                        id="scopes-refresh"
-                        type="button"
-                        class="button button-outline"
-                        th:text="#{ui.ops.refresh}"
-                    ></button>
-                    <button
-                        id="scope-create"
-                        type="button"
-                        class="button"
-                        th:text="#{ui.scope.create}"
-                    ></button>
+                    <div class="toolbar-actions">
+                        <button
+                            type="submit"
+                            class="button button-outline"
+                            th:text="#{ui.ops.filter}"
+                        ></button>
+                        <button
+                            id="scopes-refresh"
+                            type="button"
+                            class="button button-outline"
+                            th:text="#{ui.ops.refresh}"
+                        ></button>
+                        <button
+                            id="scope-create"
+                            type="button"
+                            class="button"
+                            th:text="#{ui.scope.create}"
+                        ></button>
+                    </div>
                 </form>
                 <p
                     id="scope-status"
@@ -204,52 +206,60 @@
                     id="scope-form-controls"
                     class="border-0 p-0 m-0"
                 >
-                    <label
-                        for="scope-code"
-                        class="form-label"
-                        th:text="#{ui.foundation.code}"
-                    ></label>
-                    <input
-                        id="scope-code"
-                        name="code"
-                        class="form-control"
-                        required
-                        maxlength="50"
-                        pattern="[A-Z][A-Z0-9_]{1,49}"
-                    />
-                    <label
-                        for="scope-name-vi"
-                        class="form-label"
-                        th:text="#{ui.foundation.nameVi}"
-                    ></label>
-                    <input
-                        id="scope-name-vi"
-                        name="nameVi"
-                        class="form-control"
-                        required
-                        maxlength="120"
-                    />
-                    <label
-                        for="scope-name-en"
-                        class="form-label"
-                        th:text="#{ui.foundation.nameEn}"
-                    ></label>
-                    <input
-                        id="scope-name-en"
-                        name="nameEn"
-                        class="form-control"
-                        required
-                        maxlength="120"
-                    />
-                    <label class="d-flex gap-2 mt-3">
-                        <input
-                            id="scope-active"
-                            name="active"
-                            type="checkbox"
-                            class="form-check-input"
-                        />
-                        <span th:text="#{ui.foundation.active}"></span>
-                    </label>
+                    <div class="dialog-form-grid">
+                        <div class="dialog-span">
+                            <label
+                                for="scope-code"
+                                class="form-label"
+                                th:text="#{ui.foundation.code}"
+                            ></label>
+                            <input
+                                id="scope-code"
+                                name="code"
+                                class="form-control"
+                                required
+                                maxlength="50"
+                                pattern="[A-Z][A-Z0-9_]{1,49}"
+                            />
+                        </div>
+                        <div>
+                            <label
+                                for="scope-name-vi"
+                                class="form-label"
+                                th:text="#{ui.foundation.nameVi}"
+                            ></label>
+                            <input
+                                id="scope-name-vi"
+                                name="nameVi"
+                                class="form-control"
+                                required
+                                maxlength="120"
+                            />
+                        </div>
+                        <div>
+                            <label
+                                for="scope-name-en"
+                                class="form-label"
+                                th:text="#{ui.foundation.nameEn}"
+                            ></label>
+                            <input
+                                id="scope-name-en"
+                                name="nameEn"
+                                class="form-control"
+                                required
+                                maxlength="120"
+                            />
+                        </div>
+                        <label class="check-label dialog-span">
+                            <input
+                                id="scope-active"
+                                name="active"
+                                type="checkbox"
+                                class="form-check-input"
+                            />
+                            <span th:text="#{ui.foundation.active}"></span>
+                        </label>
+                    </div>
                     <p
                         id="scope-form-feedback"
                         class="feedback"
@@ -362,7 +372,7 @@
                             th:text="#{ui.ops.role}"
                         ></legend>
                     </fieldset>
-                    <label class="d-flex gap-2 mt-3">
+                    <label class="check-label mt-3">
                         <input
                             id="scope-member-active"
                             type="checkbox"

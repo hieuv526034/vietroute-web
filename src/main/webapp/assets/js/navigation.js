@@ -4,11 +4,21 @@
     const header = document.querySelector('.site-nav');
     if (!header) return;
     const menus = Array.from(header.querySelectorAll('.navigation-menu, .account-menu'));
+    const navMenu =
+        menus.find((menu) => menu.classList?.contains?.('navigation-menu')) ||
+        (typeof header.querySelector === 'function' ? header.querySelector('.navigation-menu') : null);
+    const mobileMenuTrigger =
+        typeof document.getElementById === 'function' ? document.getElementById('mobile-menu-trigger') : null;
+    const syncMobileMenuTrigger = () => {
+        if (!mobileMenuTrigger || !navMenu) return;
+        mobileMenuTrigger.setAttribute('aria-expanded', String(navMenu.open));
+    };
     const closeMenus = (except) => {
         for (const menu of menus) {
             if (menu === except) continue;
             menu.open = false;
         }
+        syncMobileMenuTrigger();
     };
     // Bảng chức năng dùng vị trí theo header; popup tài khoản nhỏ vẫn neo vào viewport.
     const positionAccount = (menu) => {
@@ -29,6 +39,16 @@
                 closeMenus(menu);
                 positionAccount(menu);
             }
+            syncMobileMenuTrigger();
+        });
+    }
+    if (mobileMenuTrigger && navMenu) {
+        mobileMenuTrigger.addEventListener('click', (event) => {
+            event.stopPropagation();
+            const nextState = !navMenu.open;
+            closeMenus(nextState ? navMenu : null);
+            navMenu.open = nextState;
+            syncMobileMenuTrigger();
         });
     }
     const progress = document.createElement('div');
@@ -38,7 +58,9 @@
     progress.setAttribute('aria-label', document.querySelector('meta[name="app-loading"]')?.content || '');
     document.body.append(progress);
     document.addEventListener('click', (event) => {
+        if (mobileMenuTrigger && mobileMenuTrigger.contains(event.target)) return;
         for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
+        syncMobileMenuTrigger();
         const link = event.target.closest('a[href]');
         if (
             !link ||

@@ -12,17 +12,19 @@
             class="container-xl py-5 operations-page"
             data-resource-inventory
         >
-            <h1 th:text="#{ui.grants.resources}"></h1>
-            <div
-                th:replace="~{fragments/help :: guide('resources-guide', #{ui.grants.resources}, ${ {'ui.help.resources.use', 'ui.grants.inventoryNote'} })}"
-            ></div>
+            <div class="page-heading">
+                <h1 th:text="#{ui.grants.resources}"></h1>
+                <div
+                    th:replace="~{fragments/help :: guide('resources-guide', #{ui.grants.resources}, ${ {'ui.help.resources.use', 'ui.grants.inventoryNote'} })}"
+                ></div>
+            </div>
             <p
                 id="form-feedback"
                 class="feedback"
                 role="alert"
                 hidden
             ></p>
-            <section class="card p-4">
+            <section class="panel">
                 <fieldset
                     id="inventory-controls"
                     class="border-0 p-0 m-0"
@@ -68,17 +70,19 @@
                                 ></option>
                             </select>
                         </div>
-                        <button
-                            type="submit"
-                            class="button button-outline"
-                            th:text="#{ui.ops.filter}"
-                        ></button>
-                        <button
-                            id="inventory-refresh"
-                            type="button"
-                            class="button button-outline"
-                            th:text="#{ui.ops.refresh}"
-                        ></button>
+                        <div class="toolbar-actions">
+                            <button
+                                type="submit"
+                                class="button"
+                                th:text="#{ui.ops.filter}"
+                            ></button>
+                            <button
+                                id="inventory-refresh"
+                                type="button"
+                                class="button button-outline"
+                                th:text="#{ui.ops.refresh}"
+                            ></button>
+                        </div>
                     </form>
                     <p
                         id="inventory-status"

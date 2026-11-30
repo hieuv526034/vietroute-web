@@ -14,7 +14,11 @@
     let busy = false,
         selected = null,
         readOnly = false,
-        capability = { targets: [] };
+        capability = { targets: [] },
+        tripMap = null,
+        tripLayer = null,
+        tripBounds = null;
+    const vehicleCapacities = new Map();
     const modal = window.VietRouteUI.modal('trip-dialog', { busy: () => busy }),
         tabs = window.VietRouteUI.tabs(node('trip-tabs'));
     const pager = tables.pager('trip', { busy: () => busy, onChange: (query) => perform(() => load(query)) });
@@ -77,13 +81,14 @@
                 (picker.kind !== 'CARRIER' && !form.elements.carrierId.value);
         }
         node('trip-schedule').hidden =
+            readOnly ||
             !selected ||
             selected.serviceSourceId != null ||
             !can('PUT', '/{id}/schedule') ||
             (!selected.dailyService && ['DRAFT', 'CANCELLED'].includes(selected.status));
         node('trip-schedule').disabled = busy;
         node('trip-schedule').textContent = selected?.dailyService ? labels.dailyStop : labels.dailyStart;
-        node('trip-save').hidden = !editable();
+        node('trip-save').hidden = !editable() || Boolean(selected?.dailyService);
         node('trip-save').disabled =
             busy ||
             pickers.some((picker) => !picker.ready && !(selected && ['CARRIER', 'ROUTE'].includes(picker.kind)));
@@ -92,12 +97,14 @@
         node('trip-open').hidden = !editable() || selected?.status !== 'DRAFT' || !can('PUT', '/{id}/state');
         node('trip-cancel').hidden = !editable() || !selected || !can('PUT', '/{id}/state');
     };
-    const perform = async (action) => {
+    const perform = async (action, { page = true } = {}) => {
         if (busy) return;
         busy = true;
-        root.setAttribute('aria-busy', 'true');
-        node('trip-controls').disabled = true;
-        node('trip-status').textContent = labels.loading;
+        if (page) {
+            root.setAttribute('aria-busy', 'true');
+            node('trip-controls').disabled = true;
+            node('trip-status').textContent = labels.loading;
+        }
         node('trip-conflict').hidden = true;
         sync();
         feedback('', false, modal.isOpen ? 'trip-form-feedback' : 'trip-feedback');
@@ -109,9 +116,11 @@
             node('trip-conflict').hidden = error.response?.status !== 409;
         } finally {
             busy = false;
-            root.setAttribute('aria-busy', 'false');
-            node('trip-controls').disabled = false;
-            node('trip-status').textContent = '';
+            if (page) {
+                root.setAttribute('aria-busy', 'false');
+                node('trip-controls').disabled = false;
+                node('trip-status').textContent = '';
+            }
             sync();
             if (modal.isOpen && !node('trip-dialog').contains(document.activeElement))
                 node('trip-dialog-title').focus();
@@ -145,9 +154,9 @@
                 date(item.departureAt) + (item.dailyService ? ' · ' + labels.daily : ''),
                 item.plateNumber,
                 item.capacity,
-                state(item.status),
             ])
                 row.append(text('td', value));
+            row.append((tables.statusCell || ((label) => text('td', label)))(state(item.status), item.status));
             const cell = text('td', '');
             cell.className = 'table-actions';
             const actions = text('div', '');
@@ -155,13 +164,13 @@
             if (can('GET', '/{id}'))
                 actions.append(
                     tables.actionButton(`${labels.view}: ${item.code}`, 'view', (trigger) =>
-                        perform(() => open(item, true, trigger)),
+                        perform(() => open(item, true, trigger), { page: false }),
                     ),
                 );
             if (item.canUpdate && can('GET', '/{id}') && can('PUT', '/{id}/assignment'))
                 actions.append(
                     tables.actionButton(`${labels.edit}: ${item.code}`, 'edit', (trigger) =>
-                        perform(() => open(item, false, trigger)),
+                        perform(() => open(item, false, trigger), { page: false }),
                     ),
                 );
             cell.append(actions);
@@ -189,6 +198,13 @@
                 ).data.data,
         );
         const current = picker.select.selectedOptions[0];
+        if (picker.kind === 'VEHICLE') {
+            for (const item of items) {
+                if (item.capacity) vehicleCapacities.set(Number(item.id), Number(item.capacity));
+            }
+            const maxSeats = vehicleCapacities.get(Number(picker.select.value || current?.value));
+            form.elements.capacity.max = String(maxSeats || 200);
+        }
         const options = items.map((item) =>
             option(item.id, `${item.code} · ${item.name}${item.capacity ? ` (${item.capacity})` : ''}`),
         );
@@ -198,7 +214,90 @@
         if (current?.value) picker.select.value = current.value;
         picker.ready = true;
     };
+    const renderTripMap = (stops) => {
+        const wrap = node('trip-route-map-wrap');
+        const canvas = node('trip-route-map');
+        if (!wrap || !canvas || !window.L) {
+            if (wrap) wrap.hidden = true;
+            return;
+        }
+        const points = (stops || [])
+            .map((stop) => ({
+                stop,
+                lat: Number(stop.latitude),
+                lng: Number(stop.longitude),
+            }))
+            .filter((entry) => Number.isFinite(entry.lat) && Number.isFinite(entry.lng));
+        if (!points.length) {
+            wrap.hidden = true;
+            tripBounds = null;
+            return;
+        }
+        wrap.hidden = false;
+        if (!tripMap) {
+            tripMap = window.L.map(canvas, { scrollWheelZoom: false });
+            window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution:
+                    '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+            }).addTo(tripMap);
+            tripLayer = window.L.layerGroup().addTo(tripMap);
+        }
+        tripLayer.clearLayers();
+        const coords = points.map((p) => [p.lat, p.lng]);
+        if (coords.length > 1) {
+            window.L.polyline(coords, {
+                color: '#0284c7',
+                weight: 4,
+                opacity: 0.78,
+                dashArray: '7 7',
+            }).addTo(tripLayer);
+            const doneCoords = points.filter((p) => p.stop.actualArrivalAt).map((p) => [p.lat, p.lng]);
+            if (doneCoords.length > 1) {
+                window.L.polyline(doneCoords, {
+                    color: '#126b55',
+                    weight: 5,
+                    opacity: 0.95,
+                }).addTo(tripLayer);
+            }
+        }
+        for (const { stop, lat, lng } of points) {
+            const done = Boolean(stop.actualArrivalAt);
+            const icon = window.L.divIcon({
+                className: 'journey-map-pin-wrap',
+                html: `<span class="journey-map-pin${done ? ' is-done' : ''}">${Number(stop.stopOrder) || ''}</span>`,
+                iconSize: [28, 28],
+                iconAnchor: [14, 14],
+            });
+            const popup = document.createElement('div');
+            popup.className = 'journey-map-popup';
+            popup.append(
+                text('strong', `${stop.stopOrder}. ${english ? stop.nameEn : stop.nameVi}`),
+                text('div', stop.address || ''),
+                text(
+                    'small',
+                    `${labels.arrival}: ${date(stop.scheduledArrivalAt)} · ${labels.departure}: ${date(stop.scheduledDepartureAt)}`,
+                ),
+            );
+            window.L.marker([lat, lng], { icon }).addTo(tripLayer).bindPopup(popup);
+        }
+        tripBounds = window.L.latLngBounds(coords);
+        if (coords.length === 1) tripMap.setView(coords[0], 13);
+        else tripMap.fitBounds(tripBounds, { padding: [28, 28], maxZoom: 13 });
+    };
+    node('trip-stops-tab')?.addEventListener?.('click', () => {
+        requestAnimationFrame(() => {
+            if (!tripMap || !tripBounds) return;
+            tripMap.invalidateSize();
+            if (tripBounds.getNorthEast().equals(tripBounds.getSouthWest())) {
+                tripMap.setView(tripBounds.getCenter(), 13);
+            } else {
+                tripMap.fitBounds(tripBounds, { padding: [28, 28], maxZoom: 13 });
+            }
+        });
+    });
     const detail = () => {
+        renderTripMap(selected?.stops);
         node('trip-stop-list').replaceChildren();
         node('trip-event-list').replaceChildren();
         for (const stop of selected?.stops || []) {
@@ -255,10 +354,12 @@
         } else {
             node('trip-current-state').textContent = state('DRAFT');
             await findChoices(pickers[0]);
+            form.elements.capacity.max = '200';
             form.elements.capacity.value = 1;
         }
         detail();
         feedback('', false, 'trip-form-feedback');
+        sync();
         modal.open(trigger);
 
         requestAnimationFrame(() => {
@@ -275,28 +376,59 @@
     };
     form.addEventListener('submit', (event) => {
         event.preventDefault();
-        if (busy || !editable()) return;
+        if (busy || !editable() || selected?.dailyService) return;
         tabs.select('trip-info');
         if (!window.VietRouteForms.validate(form)) return;
-        void perform(async () => {
-            const data = form.elements,
-                departureAt = new Date(`${data.departureAt.value}:00+07:00`).toISOString();
-            const body = {
-                vehicleId: Number(data.vehicleId.value),
-                driverId: Number(data.driverId.value),
-                capacity: Number(data.capacity.value),
-                ...(selected
-                    ? {
-                          version: selected.version,
-                          note: data.note.value.trim(),
-                          departureAt: selected.status === 'DRAFT' ? departureAt : null,
-                      }
-                    : { code: data.code.value.trim(), routeId: Number(data.routeId.value), departureAt }),
-            };
-            await saved(
-                await mutate(`${path}${selected ? `/${selected.id}/assignment` : ''}`, body, selected ? 'put' : 'post'),
+        const data = form.elements,
+            departureAt =
+                !selected || selected.status === 'DRAFT'
+                    ? new Date(`${data.departureAt.value}:00+07:00`).toISOString()
+                    : null;
+        if (departureAt && new Date(departureAt).getTime() <= Date.now()) {
+            feedback(
+                english ? 'Departure time must be in the future.' : 'Thời gian khởi hành phải ở thời điểm tương lai.',
+                false,
+                'trip-form-feedback',
             );
-        });
+            data.departureAt.focus();
+            return;
+        }
+        const maxSeats = vehicleCapacities.get(Number(data.vehicleId.value));
+        if (maxSeats && Number(data.capacity.value) > maxSeats) {
+            feedback(
+                english
+                    ? `Seats (${data.capacity.value}) cannot exceed vehicle capacity (${maxSeats}).`
+                    : `Số ghế mở bán (${data.capacity.value}) không được vượt quá số ghế của xe (${maxSeats}).`,
+                false,
+                'trip-form-feedback',
+            );
+            data.capacity.focus();
+            return;
+        }
+        void perform(
+            async () => {
+                const body = {
+                    vehicleId: Number(data.vehicleId.value),
+                    driverId: Number(data.driverId.value),
+                    capacity: Number(data.capacity.value),
+                    ...(selected
+                        ? {
+                              version: selected.version,
+                              note: data.note.value.trim(),
+                              departureAt,
+                          }
+                        : { code: data.code.value.trim(), routeId: Number(data.routeId.value), departureAt }),
+                };
+                await saved(
+                    await mutate(
+                        `${path}${selected ? `/${selected.id}/assignment` : ''}`,
+                        body,
+                        selected ? 'put' : 'post',
+                    ),
+                );
+            },
+            { page: false },
+        );
     });
     const transition = (status) => {
         if (busy || !editable() || !selected) return;
@@ -348,17 +480,31 @@
             ),
         );
     });
+    form.elements.vehicleId.addEventListener('change', () => {
+        const maxSeats = vehicleCapacities.get(Number(form.elements.vehicleId.value));
+        form.elements.capacity.max = String(maxSeats || 200);
+        if (!maxSeats) return;
+        if (!selected || Number(form.elements.capacity.value) > maxSeats) {
+            form.elements.capacity.value = String(maxSeats);
+        }
+        window.VietRouteForms.clear(form.elements.capacity.closest('label'));
+    });
     form.elements.carrierId.addEventListener('change', () =>
-        perform(async () => {
-            // Xóa mọi lựa chọn con trước khi gọi API; lỗi không để dùng xe/tài xế của nhà xe cũ.
-            for (const picker of pickers.slice(1)) {
-                picker.select.replaceChildren(option('', labels.choose));
-                picker.ready = false;
-            }
-            await window.VietRouteRequests.allReads(pickers.slice(1).map(findChoices));
-        }),
+        perform(
+            async () => {
+                // Xóa mọi lựa chọn con trước khi gọi API; lỗi không để dùng xe/tài xế của nhà xe cũ.
+                for (const picker of pickers.slice(1)) {
+                    picker.select.replaceChildren(option('', labels.choose));
+                    picker.ready = false;
+                }
+                await window.VietRouteRequests.allReads(pickers.slice(1).map(findChoices));
+            },
+            { page: false },
+        ),
     );
-    node('trip-create').addEventListener('click', (event) => perform(() => open(null, false, event.currentTarget)));
+    node('trip-create').addEventListener('click', (event) =>
+        perform(() => open(null, false, event.currentTarget), { page: false }),
+    );
     node('trip-refresh').addEventListener('click', () =>
         perform(async () => {
             await refresh();

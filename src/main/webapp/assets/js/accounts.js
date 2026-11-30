@@ -46,18 +46,20 @@
         );
     const canAssign = () => has('PUT', `${access}/users/{id}/roles`);
     const modalFeedback = () => ['state', 'edit', 'detail', 'name'].find((name) => node(`account-${name}-dialog`).open);
-    const perform = async (work) => {
+    const perform = async (work, { page = true } = {}) => {
         if (busy) return;
         busy = true;
-        root.setAttribute('aria-busy', 'true');
-        node('accounts-controls').disabled = true;
+        if (page) {
+            root.setAttribute('aria-busy', 'true');
+            node('accounts-controls').disabled = true;
+            node('accounts-create').disabled = true;
+            node('accounts-refresh').disabled = true;
+            node('accounts-status').textContent = labels.loading;
+        }
         root.querySelectorAll('[data-account-controls]').forEach((item) => {
             item.disabled = true;
         });
         for (const dialog of [editModal, detailModal, stateModal, nameModal]) dialog.focus();
-        node('accounts-create').disabled = true;
-        node('accounts-refresh').disabled = true;
-        node('accounts-status').textContent = labels.loading;
         const target = modalFeedback();
         app.feedback('', false, target ? `account-${target}-feedback` : 'form-feedback');
         try {
@@ -71,15 +73,17 @@
                 node(id).append(document.createElement('br'), text('span', labels.conflict));
         } finally {
             busy = false;
-            root.setAttribute('aria-busy', 'false');
-            node('accounts-controls').disabled = false;
+            if (page) {
+                root.setAttribute('aria-busy', 'false');
+                node('accounts-controls').disabled = false;
+                node('accounts-create').disabled = !can('CREATE');
+                node('accounts-refresh').disabled = false;
+                node('accounts-status').textContent = '';
+            }
             root.querySelectorAll('[data-account-controls]').forEach((item) => {
                 item.disabled = false;
             });
-            node('accounts-create').disabled = !can('CREATE');
             node('account-save').disabled = !editorReady;
-            node('accounts-refresh').disabled = false;
-            node('accounts-status').textContent = '';
             for (const dialog of [editModal, detailModal, stateModal, nameModal]) dialog.focus();
         }
     };
@@ -134,7 +138,7 @@
                 tables.actionButton(
                     `${labels.detail}: ${user.username}`,
                     'view',
-                    () => void perform(() => show(user)),
+                    () => void perform(() => show(user), { page: false }),
                     false,
                 ),
             );
@@ -225,18 +229,24 @@
             .forEach((input) => {
                 input.disabled = !create;
             });
-        node('account-save').textContent = create ? labels.create : labels.save;
+        (window.VietRouteUI?.setButtonText || ((el, txt) => (el.textContent = txt)))(
+            node('account-save'),
+            create ? labels.create : labels.save,
+        );
         node('account-grant-note').hidden = create;
         node('account-role-options').replaceChildren();
         node('account-role-count').textContent = labels.loading;
         node('account-role-summary').textContent = '';
         app.feedback('', false, 'account-edit-feedback');
         editModal.open();
-        void perform(async () => {
-            await loadRoleMetadata();
-            renderRoles(user?.roles || []);
-            editorReady = true;
-        });
+        void perform(
+            async () => {
+                await loadRoleMetadata();
+                renderRoles(user?.roles || []);
+                editorReady = true;
+            },
+            { page: false },
+        );
     };
     let nameTarget;
     const nameModal = window.VietRouteUI.modal('account-name-dialog', { busy: () => busy });
@@ -250,15 +260,18 @@
     node('account-name-form').addEventListener('submit', (event) => {
         event.preventDefault();
         if (busy || !forms.validate(event.currentTarget)) return;
-        void perform(async () => {
-            await app.mutate(
-                `${base}/${nameTarget.id}`,
-                { displayName: node('account-name-value').value, version: nameTarget.version },
-                'put',
-            );
-            node('account-name-dialog').close();
-            await load();
-        });
+        void perform(
+            async () => {
+                await app.mutate(
+                    `${base}/${nameTarget.id}`,
+                    { displayName: node('account-name-value').value, version: nameTarget.version },
+                    'put',
+                );
+                node('account-name-dialog').close();
+                await load();
+            },
+            { page: false },
+        );
     });
     // API trả capabilities thật: tên chức năng lấy từ tree source, không suy quyền từ role hoặc checkbox trên client.
     const show = async (user) => {
@@ -297,7 +310,10 @@
         node('account-effective').replaceChildren(table);
         const protectedAccount = selected.id === me.id || selected.activationPending;
         node('account-state-open').hidden = protectedAccount || !has('PUT', `${base}/{id}/state`);
-        node('account-state-open').textContent = selected.active ? labels.disable : labels.enable;
+        (window.VietRouteUI?.setButtonText || ((el, txt) => (el.textContent = txt)))(
+            node('account-state-open'),
+            selected.active ? labels.disable : labels.enable,
+        );
         node('account-protection').textContent = protectedAccount ? labels.fixed : '';
         app.feedback('', false, 'account-detail-feedback');
     };
@@ -333,36 +349,45 @@
                   roles: selection(),
               };
         const path = editing ? `${access}/users/${editing.id}/roles` : base;
-        void perform(async () => {
-            const create = !editing;
-            await app.mutate(path, body, create ? 'post' : 'put');
-            node('account-edit-dialog').close();
-            app.feedback(create ? labels.created : labels.success, true);
-            await load();
-        });
+        void perform(
+            async () => {
+                const create = !editing;
+                await app.mutate(path, body, create ? 'post' : 'put');
+                node('account-edit-dialog').close();
+                app.feedback(create ? labels.created : labels.success, true);
+                await load();
+            },
+            { page: false },
+        );
     });
     node('account-state-open').addEventListener('click', () => {
         if (busy || !selected) return;
         node('account-state-target').textContent =
             `${selected.active ? labels.disable : labels.enable}: @${selected.username} · v${selected.version}`;
-        node('account-state-save').textContent = selected.active ? labels.disable : labels.enable;
+        (window.VietRouteUI?.setButtonText || ((el, txt) => (el.textContent = txt)))(
+            node('account-state-save'),
+            selected.active ? labels.disable : labels.enable,
+        );
         app.feedback('', false, 'account-state-feedback');
         stateModal.open();
     });
     node('account-state-save').addEventListener(
         'click',
         () =>
-            void perform(async () => {
-                await app.mutate(
-                    `${base}/${selected.id}/state`,
-                    { active: !selected.active, version: selected.version },
-                    'put',
-                );
-                node('account-state-dialog').close();
-                node('account-detail-dialog').close();
-                app.feedback(labels.success, true);
-                await load();
-            }),
+            void perform(
+                async () => {
+                    await app.mutate(
+                        `${base}/${selected.id}/state`,
+                        { active: !selected.active, version: selected.version },
+                        'put',
+                    );
+                    node('account-state-dialog').close();
+                    node('account-detail-dialog').close();
+                    app.feedback(labels.success, true);
+                    await load();
+                },
+                { page: false },
+            ),
     );
     // Bộ lọc và modal cần role; bảng chỉ cần me/capabilities. Không để metadata chặn lần tải bảng đầu tiên.
     const loadRoleMetadata = async () => {

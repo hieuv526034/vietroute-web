@@ -96,7 +96,7 @@ public class UserService {
                 failure[0] = ErrorCode.INVALID_CREDENTIALS;
                 return null;
             }
-            return jwt.issue(users.completeLogin(user.getId()));
+            return jwt.issue(users.completeLogin(user.getId()), Boolean.TRUE.equals(request.getRememberMe()));
         });
         if (failure[0] != null) throw new BusinessException(failure[0]);
         return result;

@@ -83,7 +83,9 @@
         const detailTabs = node('dialog').querySelector('[data-tabs]');
         // Mở chi tiết từ list khi fieldset đang khóa: truyền nút gốc để trả focus đúng sau đóng.
         modal.open(trigger);
-        requestAnimationFrame(() => window.VietRouteUI.tabs(detailTabs).select('journal-request'));
+        requestAnimationFrame(() =>
+            window.VietRouteUI.tabs(detailTabs).select(e.status >= 400 ? 'journal-response' : 'journal-request'),
+        );
     };
     const load = async (query = pager.query) => {
         if (!readAllowed) {

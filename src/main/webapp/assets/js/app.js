@@ -25,8 +25,18 @@
         if (data?.code) {
             lines.push(`[${data.code}]`);
         }
+        const scope =
+            document.getElementById(id || 'form-feedback')?.closest('dialog') || document.querySelector('main');
+        const controls =
+            typeof scope?.querySelectorAll === 'function'
+                ? Array.from(scope.querySelectorAll('input,select,textarea,[data-required-selection]'))
+                : [];
         for (const field of data?.errors || []) {
-            lines.push(field.message);
+            const input = controls.find(
+                (node) => node.name === field.field || node.dataset.validationKey === field.field,
+            );
+            const label = input?.labels?.[0]?.textContent?.replace(/\*/g, '').trim() || field.field;
+            lines.push(label ? `${label}: ${field.message}` : field.message);
         }
 
         if (data?.traceId) {
@@ -37,8 +47,6 @@
         }
 
         feedback(lines.join('\n'), false, id);
-        const scope =
-            document.getElementById(id || 'form-feedback')?.closest('dialog') || document.querySelector('main');
         window.VietRouteForms.serverErrors(scope, data?.errors);
         if (error.response?.status === 401 && !document.getElementById('login-form')) {
             // Hết phiên phải báo rõ và giữ form/modal; chỉ điều hướng khi người dùng chủ động đăng nhập lại.
@@ -91,10 +99,11 @@
             const controls = form.closest('.dialog-controls');
             form.dataset.submitting = 'true';
             if (controls) controls.disabled = true;
-            const label = button.textContent;
+            const labelNode = button.querySelector?.('.vr-btn-label') || button;
+            const label = labelNode.textContent;
             button.disabled = true;
             if (button.dataset.loading) {
-                button.textContent = button.dataset.loading;
+                labelNode.textContent = button.dataset.loading;
             }
 
             try {
@@ -110,7 +119,7 @@
                 // Chuyển document có thể còn chờ server: giữ trạng thái bận để không đăng nhập lại lần hai.
                 if (form.dataset.navigating !== 'true') {
                     button.disabled = false;
-                    button.textContent = label;
+                    labelNode.textContent = label;
                     form.dataset.submitting = 'false';
                     if (controls) controls.disabled = false;
                 }
@@ -119,12 +128,14 @@
     };
 
     bindForm('login-form', async (body, form) => {
-        const response = await mutate('/api/v1/auth/login', body);
+        const payload = { ...body, rememberMe: Boolean(form.elements?.rememberMe?.checked) };
+        const response = await mutate('/api/v1/auth/login', payload);
         const user = response.data.data.user;
         const button = form.querySelector('button[type="submit"]');
+        const labelNode = button.querySelector?.('.vr-btn-label') || button;
         form.dataset.navigating = 'true';
         form.setAttribute('aria-busy', 'true');
-        button.textContent = button.dataset.redirecting;
+        labelNode.textContent = button.dataset.redirecting;
         button.setAttribute('data-request-loading', 'true');
         feedback(form.dataset.redirecting, true);
         window.location.assign(route(user.mustChangePassword ? '/account' : '/dashboard'));
@@ -133,7 +144,8 @@
     const loginForm = document.getElementById('login-form');
     if (loginForm) {
         const button = loginForm.querySelector('button[type="submit"]');
-        const idleLabel = button.textContent;
+        const labelNode = button.querySelector?.('.vr-btn-label') || button;
+        const idleLabel = labelNode.textContent;
         // Giữ dữ liệu đang hiển thị trong lúc server mở trang đích; chỉ xóa khi document thực sự rời màn hình.
         window.addEventListener('pagehide', () => loginForm.reset());
         // Back/forward cache có thể khôi phục document cũ; không giữ mật khẩu hoặc khóa nút vĩnh viễn.
@@ -145,7 +157,7 @@
             loginForm.removeAttribute('aria-busy');
             button.disabled = false;
             button.removeAttribute('data-request-loading');
-            button.textContent = idleLabel;
+            labelNode.textContent = idleLabel;
             feedback('');
         });
     }

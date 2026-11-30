@@ -5,6 +5,10 @@
 >
     <head th:replace="~{fragments/layout :: head(#{ui.trip.title})}"></head>
     <body>
+        <link
+            rel="stylesheet"
+            th:href="@{/webjars/leaflet/1.9.4/leaflet.css}"
+        />
         <header th:replace="~{fragments/layout :: header}"></header>
         <nav th:replace="~{fragments/layout :: breadcrumbs}"></nav>
         <main
@@ -86,17 +90,17 @@
                                 th:text="#{ui.search}"
                             ></button>
                             <button
+                                id="trip-refresh"
+                                type="button"
+                                class="button button-outline"
+                                th:text="#{ui.ops.refresh}"
+                            ></button>
+                            <button
                                 id="trip-create"
                                 type="button"
                                 class="button"
                                 disabled
                                 th:text="#{ui.fleet.create}"
-                            ></button>
-                            <button
-                                id="trip-refresh"
-                                type="button"
-                                class="button button-outline"
-                                th:text="#{ui.ops.refresh}"
                             ></button>
                         </div>
                     </form>
@@ -141,10 +145,12 @@
                     ></h2>
                     <button
                         type="button"
-                        class="button button-outline"
+                        class="dialog-close"
                         data-dialog-close
-                        th:text="#{ui.ops.close}"
-                    ></button>
+                        th:attr="aria-label=#{ui.ops.close},title=#{ui.ops.close}"
+                    >
+                        &times;
+                    </button>
                 </div>
                 <div
                     id="trip-form-feedback"
@@ -310,6 +316,28 @@
                                 hidden
                             >
                                 <div
+                                    id="trip-route-map-wrap"
+                                    class="journey-route-map-wrap"
+                                    hidden
+                                >
+                                    <div
+                                        id="trip-route-map"
+                                        class="journey-route-map"
+                                        role="region"
+                                        th:attr="aria-label=#{ui.journey.map}"
+                                    ></div>
+                                    <div class="journey-route-map-legend">
+                                        <span>
+                                            <span class="journey-map-dot is-done"></span>
+                                            <span th:text="#{ui.journey.confirmedStop}"></span>
+                                        </span>
+                                        <span>
+                                            <span class="journey-map-dot is-planned"></span>
+                                            <span th:text="#{ui.driverTrip.planned}"></span>
+                                        </span>
+                                    </div>
+                                </div>
+                                <div
                                     id="trip-stop-list"
                                     class="route-stop-list"
                                 ></div>
@@ -373,7 +401,7 @@
         </main>
         <footer th:replace="~{fragments/layout :: footer}"></footer>
         <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
-
+        <script th:src="@{/webjars/leaflet/1.9.4/leaflet.js}"></script>
         <script th:src="@{/assets/js/trips.js}"></script>
     </body>
 </html>
