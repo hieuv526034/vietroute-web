@@ -58,6 +58,43 @@
         }
         select.replaceChildren(...options);
     };
+    const statusColor = (status) =>
+        ({
+            OPEN: '#126b55',
+            CONFIRMED: '#126b55',
+            IN_PROGRESS: '#d97706',
+            PENDING: '#d97706',
+            COMPLETED: '#0284c7',
+            DRAFT: '#64748b',
+            CANCELLED: '#e11d48',
+            REJECTED: '#e11d48',
+        })[status] || '#126b55';
+    const buildBarCard = (title, items, formatValue) => {
+        const card = document.createElement('section');
+        card.className = 'vr-chart-card';
+        card.append(text('h3', title));
+        const list = document.createElement('div');
+        list.className = 'vr-hbar-list';
+        const max = Math.max(1, ...items.map((item) => Math.abs(Number(item.value || 0))));
+        for (const item of items) {
+            const row = document.createElement('div');
+            row.className = 'vr-hbar-row';
+            const meta = document.createElement('div');
+            meta.className = 'vr-hbar-meta';
+            meta.append(text('span', item.label), text('strong', formatValue(item.value)));
+            const track = document.createElement('div');
+            track.className = 'vr-hbar-track';
+            const fill = document.createElement('div');
+            fill.className = 'vr-hbar-fill';
+            fill.style.width = `${Math.min(100, Math.round((Math.abs(Number(item.value || 0)) * 100) / max))}%`;
+            fill.style.background = item.color;
+            track.append(fill);
+            row.append(meta, track);
+            list.append(row);
+        }
+        card.append(list);
+        return card;
+    };
     const load = async () => {
         // Ẩn snapshot cũ ngay khi đổi điều kiện để lỗi không gắn số cũ với khoảng ngày mới.
         node('report-results').hidden = true;
@@ -89,6 +126,48 @@
                     );
                     return row;
                 }),
+            );
+        }
+        const opsCharts = node('report-ops-charts');
+        if (opsCharts) {
+            const countFmt = (v) => new Intl.NumberFormat(locale).format(v);
+            opsCharts.replaceChildren(
+                ...['trips', 'bookings'].map((kind) => {
+                    const heading =
+                        root.querySelector(`#report-${kind}`)?.closest('div.table-responsive')?.previousElementSibling
+                            ?.textContent || kind;
+                    return buildBarCard(
+                        heading,
+                        (result[kind] || []).map((item) => {
+                            const key = item.status
+                                .toLowerCase()
+                                .replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+                            return {
+                                label: labels[key] || item.status,
+                                value: item.count,
+                                color: statusColor(item.status),
+                            };
+                        }),
+                        countFmt,
+                    );
+                }),
+            );
+        }
+        const moneyChart = node('report-money-chart');
+        if (moneyChart) {
+            const moneyFmt = (v) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'VND' }).format(v);
+            const metricItems = Array.from(root.querySelectorAll('#report-money [data-metric]')).map((el) => ({
+                label: el.previousElementSibling?.textContent || el.dataset.metric,
+                value: Number(result[el.dataset.metric] || 0),
+                color:
+                    el.dataset.metric === 'refundOutstanding' || el.dataset.metric === 'refundedAmount'
+                        ? '#e11d48'
+                        : el.dataset.metric === 'netAmount'
+                          ? '#0284c7'
+                          : '#126b55',
+            }));
+            moneyChart.replaceChildren(
+                buildBarCard(node('report-money-tab')?.textContent || '', metricItems, moneyFmt),
             );
         }
         node('report-snapshot').textContent =

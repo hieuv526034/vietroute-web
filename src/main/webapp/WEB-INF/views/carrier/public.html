@@ -10,7 +10,7 @@
         <main
             id="public-carrier-workspace"
             class="container-xl workspace-page"
-            th:attr="data-loading=#{ui.loading},data-empty=#{ui.empty},data-view=#{ui.route.view}"
+            th:attr="data-loading=#{ui.loading},data-empty=#{ui.empty},data-view=#{ui.route.view},data-code=#{ui.code},data-phone=#{ui.fleet.phone},data-description=#{ui.accessResources.description}"
         >
             <div class="page-heading">
                 <p
@@ -42,35 +42,56 @@
                 <section class="panel">
                     <div class="panel-heading">
                         <h2 th:text="#{ui.publicCarrier.title}"></h2>
-                        <button
-                            id="public-carrier-refresh"
-                            type="button"
-                            class="button button-outline"
-                            th:text="#{ui.ops.refresh}"
-                        ></button>
                     </div>
                     <form
                         id="public-carrier-search"
-                        class="table-filter record-search"
+                        class="table-filter record-search carrier-search-bar"
                     >
                         <label
                             for="public-carrier-query"
                             th:text="#{ui.publicCarrier.query}"
                         ></label>
-                        <input
-                            id="public-carrier-query"
-                            name="query"
-                            class="form-control"
-                            maxlength="160"
-                        />
-                        <button
-                            type="submit"
-                            class="button"
-                            th:text="#{ui.search}"
-                        ></button>
+                        <div class="carrier-search-row">
+                            <input
+                                id="public-carrier-query"
+                                name="query"
+                                class="form-control"
+                                maxlength="160"
+                            />
+                            <div class="carrier-search-actions">
+                                <button
+                                    type="submit"
+                                    class="button carrier-search-submit"
+                                    th:attr="aria-label=#{ui.search},title=#{ui.search}"
+                                >
+                                    <svg th:replace="~{fragments/layout :: icon('search')}"></svg>
+                                    <span
+                                        class="action-label"
+                                        th:text="#{ui.search}"
+                                    ></span>
+                                </button>
+                                <button
+                                    id="public-carrier-refresh"
+                                    type="button"
+                                    class="button button-outline carrier-refresh-btn"
+                                    th:attr="aria-label=#{ui.ops.refresh},title=#{ui.ops.refresh}"
+                                >
+                                    <svg th:replace="~{fragments/layout :: icon('refresh')}"></svg>
+                                    <span
+                                        class="action-label"
+                                        th:text="#{ui.ops.refresh}"
+                                    ></span>
+                                </button>
+                            </div>
+                        </div>
                     </form>
                     <div
+                        id="public-carrier-cards"
+                        class="carrier-card-grid"
+                    ></div>
+                    <div
                         class="table-responsive"
+                        hidden
                         role="region"
                         tabindex="0"
                         th:attr="aria-label=#{ui.table.scroll}"
@@ -95,7 +116,7 @@
             </fieldset>
             <dialog
                 id="public-carrier-dialog"
-                class="workspace-dialog"
+                class="workspace-dialog carrier-detail-dialog"
                 aria-labelledby="public-carrier-dialog-title"
             >
                 <div class="dialog-heading">
@@ -106,10 +127,12 @@
                     ></h2>
                     <button
                         type="button"
-                        class="button button-outline"
+                        class="dialog-close"
                         data-dialog-close
-                        th:text="#{ui.ops.close}"
-                    ></button>
+                        th:attr="aria-label=#{ui.ops.close},title=#{ui.ops.close}"
+                    >
+                        &times;
+                    </button>
                 </div>
                 <div
                     id="public-carrier-detail-feedback"

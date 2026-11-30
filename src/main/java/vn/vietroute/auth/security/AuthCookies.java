@@ -22,6 +22,15 @@ public class AuthCookies {
         write(request, response, token, settings.getAccessTokenLifetime());
     }
 
+    public void set(HttpServletRequest request, HttpServletResponse response, String token, boolean rememberMe) {
+        Duration age = rememberMe
+            ? settings.getAccessTokenLifetime().compareTo(Duration.ofDays(7)) >= 0
+                ? settings.getAccessTokenLifetime()
+                : Duration.ofDays(7)
+            : Duration.ofSeconds(-1);
+        write(request, response, token, age);
+    }
+
     public void clear(HttpServletRequest request, HttpServletResponse response) {
         write(request, response, "", Duration.ZERO);
     }

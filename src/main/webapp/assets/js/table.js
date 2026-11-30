@@ -189,5 +189,23 @@
         button.addEventListener('click', () => action(button));
         return button;
     };
-    return Object.freeze({ pageWindow, boundedPage, lookupSummary, readPage, readOptions, pager, actionButton });
+    const statusCell = (label, status = '') => {
+        const cell = document.createElement('td');
+        const chip = document.createElement('span');
+        chip.className = 'status-chip';
+        chip.dataset.status = String(status || '');
+        chip.textContent = label ?? '';
+        cell.append(chip);
+        return cell;
+    };
+    return Object.freeze({
+        pageWindow,
+        boundedPage,
+        lookupSummary,
+        readPage,
+        readOptions,
+        pager,
+        actionButton,
+        statusCell,
+    });
 });

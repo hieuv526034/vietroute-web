@@ -4,9 +4,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
+import java.util.Locale;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -18,6 +20,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -79,11 +82,16 @@ public class ApiExceptionMapper {
             return result(ErrorCode.VALIDATION_FAILED, new Object[0], fields, request);
         }
 
-        if (error instanceof HandlerMethodValidationException) {
+        if (error instanceof HandlerMethodValidationException validation) {
+            List<FieldViolation> fields = validation
+                .getParameterValidationResults()
+                .stream()
+                .flatMap(parameter -> parameterViolations(parameter, request).stream())
+                .toList();
             return result(
                 ErrorCode.VALIDATION_FAILED,
                 new Object[0],
-                List.of(violation("parameter", "validation.invalid", request)),
+                fields.isEmpty() ? List.of(violation("parameter", "validation.invalid", request)) : fields,
                 request
             );
         }
@@ -144,24 +152,78 @@ public class ApiExceptionMapper {
         try {
             return key(field.unwrap(ConstraintViolation.class).getMessageTemplate());
         } catch (IllegalArgumentException ignored) {
+            return springCodeKey(field.getCodes());
+        }
+    }
+
+    private List<FieldViolation> parameterViolations(ParameterValidationResult parameter, HttpServletRequest request) {
+        String name = parameter.getMethodParameter().getParameterName();
+        String fieldName = name != null && !name.isBlank() ? name : "parameter";
+        return parameter
+            .getResolvableErrors()
+            .stream()
+            .map(resolvable -> violation(fieldName, resolvableKey(resolvable), request))
+            .toList();
+    }
+
+    private String resolvableKey(MessageSourceResolvable resolvable) {
+        if (resolvable instanceof FieldError fieldError) {
+            return validationKey(fieldError);
+        }
+        String codeKey = springCodeKey(resolvable.getCodes());
+        if (!"validation.invalid".equals(codeKey)) {
+            return codeKey;
+        }
+        return key(resolvable.getDefaultMessage());
+    }
+
+    private static String springCodeKey(String[] codes) {
+        if (codes == null) {
             return "validation.invalid";
         }
+        for (String candidate : codes) {
+            if (candidate == null) continue;
+            if (candidate.startsWith("validation.")) {
+                return candidate;
+            }
+            if (
+                candidate.contains("NotBlank") ||
+                candidate.contains("NotNull") ||
+                candidate.contains("NotEmpty") ||
+                "required".equals(candidate)
+            ) {
+                return "validation.required";
+            }
+        }
+        return "validation.invalid";
     }
 
     private FieldViolation violation(String field, String key, HttpServletRequest request) {
         ValidationCode code = ValidationCode.fromKey(key);
-        return new FieldViolation(
-            field,
-            code.getCode(),
-            code.getMessageKey(),
-            responses.message(code.getMessageKey(), new Object[0], responses.locale(request))
-        );
+        Locale locale = responses.locale(request);
+        String messageKey = code.getMessageKey();
+        String translated = responses.message(key, new Object[0], locale);
+        if (code == ValidationCode.INVALID && key != null && key.startsWith("validation.") && !translated.equals(key)) {
+            messageKey = key;
+        } else {
+            translated = responses.message(messageKey, new Object[0], locale);
+        }
+        return new FieldViolation(field, code.getCode(), messageKey, translated);
     }
 
     private static String key(String template) {
-        return template != null && template.matches(Regex.MESSAGE_TEMPLATE)
-            ? template.substring(1, template.length() - 1)
-            : "validation.invalid";
+        if (template == null || !template.matches(Regex.MESSAGE_TEMPLATE)) {
+            return "validation.invalid";
+        }
+        String inner = template.substring(1, template.length() - 1);
+        if (
+            "jakarta.validation.constraints.NotBlank.message".equals(inner) ||
+            "jakarta.validation.constraints.NotNull.message".equals(inner) ||
+            "jakarta.validation.constraints.NotEmpty.message".equals(inner)
+        ) {
+            return "validation.required";
+        }
+        return inner;
     }
 
     /** Phản hồi lỗi không được cache; locale và envelope giống lỗi từ filter bảo mật. */

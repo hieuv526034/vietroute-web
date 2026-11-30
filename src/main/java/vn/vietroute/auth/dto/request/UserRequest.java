@@ -62,4 +62,7 @@ public class UserRequest {
     @Schema(description = "0 là role toàn cục, lớn hơn 0 là phạm vi nhà xe")
     @Min(0)
     private Long scopeId;
+
+    @Schema(description = "Ghi nhớ đăng nhập để kéo dài thời hạn phiên cookie")
+    private Boolean rememberMe;
 }

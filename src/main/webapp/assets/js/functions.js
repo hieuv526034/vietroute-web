@@ -9,8 +9,9 @@
     const labels = node('grants-labels').dataset,
         base = '/api/v1/admin/access';
     const get = async (path) => (await app.api.get(base + path, { timeout: 10000 })).data.data;
-    const text = (tag, value) => {
+    const text = (tag, value, className) => {
         const item = document.createElement(tag);
+        if (className) item.className = className;
         item.textContent = value ?? '';
         return item;
     };
@@ -31,11 +32,13 @@
             ready = false;
         },
     });
-    const perform = async (work) => {
+    const perform = async (work, { page = true } = {}) => {
         if (busy) return;
         busy = true;
-        section.setAttribute('aria-busy', 'true');
-        node('functions-controls').disabled = true;
+        if (page) {
+            section.setAttribute('aria-busy', 'true');
+            node('functions-controls').disabled = true;
+        }
         node('function-form-controls').disabled = true;
         modal.focus();
         const feedback = node('function-dialog').open ? 'function-form-feedback' : 'functions-feedback';
@@ -46,8 +49,10 @@
             app.failure(error, node('function-dialog').open ? 'function-form-feedback' : feedback);
         } finally {
             busy = false;
-            section.removeAttribute('aria-busy');
-            node('functions-controls').disabled = false;
+            if (page) {
+                section.removeAttribute('aria-busy');
+                node('functions-controls').disabled = false;
+            }
             node('function-form-controls').disabled = false;
             modal.focus();
         }
@@ -62,20 +67,22 @@
         root.replaceChildren();
         for (const value of page.content) {
             const row = text('tr');
-            for (const item of [
-                value.code,
-                value.nameVi,
-                value.nameEn,
-                value.active ? labels.on : labels.off,
-                value.targets.length,
-            ])
-                row.append(text('td', item));
+            for (const item of [value.code, value.nameVi, value.nameEn]) row.append(text('td', item));
+            row.append(
+                (table.statusCell || ((label) => text('td', label)))(
+                    value.active ? labels.on : labels.off,
+                    value.active ? 'OPEN' : 'CANCELLED',
+                ),
+                text('td', value.targets.length),
+            );
             const cell = text('td'),
                 actions = text('div');
             cell.className = 'table-actions';
             actions.className = 'row-actions';
             if (can('PUT', '/functions/{code}'))
-                actions.append(table.actionButton(labels.edit, 'edit', () => void perform(() => edit(value))));
+                actions.append(
+                    table.actionButton(labels.edit, 'edit', () => void perform(() => edit(value), { page: false })),
+                );
             if (can('DELETE', '/functions/{code}'))
                 actions.append(
                     table.actionButton(
@@ -119,9 +126,10 @@
             )
                 continue;
             const label = text('label');
-            label.className = 'd-flex gap-2 p-2 border-bottom';
+            label.className = 'grant-option-card';
             const input = document.createElement('input');
             input.type = 'checkbox';
+            input.className = 'form-check-input';
             input.value = resource.target;
             input.checked = targets.has(resource.target);
             input.disabled = !allowed.has(resource.target);
@@ -129,22 +137,27 @@
                 targets.toggle(resource.target, input.checked);
                 node('function-target-count').textContent = labels.selected + ': ' + targets.size;
             });
-            label.append(input, text('span', resource.description + ' · ' + resource.target));
+            const info = text('span', '', 'grant-option-info');
+            info.append(text('strong', resource.description), text('code', resource.target));
+            label.append(input, info);
             root.append(label);
         }
         const known = new Set(inventory.map((item) => item.target));
         for (const target of targets) {
             if (known.has(target)) continue;
             const label = text('label');
-            label.className = 'd-flex gap-2 p-2';
+            label.className = 'grant-option-card';
             const input = document.createElement('input');
             input.type = 'checkbox';
+            input.className = 'form-check-input';
             input.checked = true;
             input.addEventListener('change', () => {
                 targets.toggle(target, false);
                 renderTargets();
             });
-            label.append(input, text('span', labels.stale + ' · ' + target));
+            const info = text('span', '', 'grant-option-info');
+            info.append(text('strong', labels.stale), text('code', target));
+            label.append(input, info);
             root.append(label);
         }
         node('function-target-count').textContent = labels.selected + ': ' + targets.size;
@@ -171,7 +184,7 @@
         ready = true;
         renderTargets();
     };
-    node('function-create').addEventListener('click', () => void perform(() => edit()));
+    node('function-create').addEventListener('click', () => void perform(() => edit(), { page: false }));
     node('functions-refresh').addEventListener('click', () => void perform(() => load()));
     node('functions-filter').addEventListener('submit', (event) => {
         event.preventDefault();
@@ -191,15 +204,18 @@
                 targets: [...targets],
             };
         if (current) body.version = current.version;
-        void perform(async () => {
-            await app.mutate(
-                base + '/functions' + (current ? '/' + encodeURIComponent(current.code) : ''),
-                body,
-                current ? 'put' : 'post',
-            );
-            node('function-dialog').close();
-            await load();
-        });
+        void perform(
+            async () => {
+                await app.mutate(
+                    base + '/functions' + (current ? '/' + encodeURIComponent(current.code) : ''),
+                    body,
+                    current ? 'put' : 'post',
+                );
+                node('function-dialog').close();
+                await load();
+            },
+            { page: false },
+        );
     });
     const initialize = () => {
         if (section.hidden || busy || loaded) return;

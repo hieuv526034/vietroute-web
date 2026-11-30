@@ -9,8 +9,9 @@
     const labels = node('grants-labels').dataset,
         base = '/api/v1/admin/access';
     const get = async (path) => (await app.api.get(base + path, { timeout: 10000 })).data.data;
-    const text = (tag, value) => {
+    const text = (tag, value, className) => {
         const item = document.createElement(tag);
+        if (className) item.className = className;
         item.textContent = value ?? '';
         return item;
     };
@@ -32,11 +33,13 @@
             grantReady = false;
         },
     });
-    const perform = async (work) => {
+    const perform = async (work, { page = true } = {}) => {
         if (busy) return;
         busy = true;
-        root.setAttribute('aria-busy', 'true');
-        const controls = [node('roles-controls'), node('grants-controls'), node('role-form').querySelector('fieldset')];
+        const controls = page
+            ? [node('roles-controls'), node('grants-controls'), node('role-form').querySelector('fieldset')]
+            : [node('grants-controls'), node('role-form').querySelector('fieldset')];
+        if (page) root.setAttribute('aria-busy', 'true');
         controls.forEach((item) => {
             item.disabled = true;
         });
@@ -61,12 +64,12 @@
             if (error.response?.status === 409) node(target).append(text('p', labels.conflict));
         } finally {
             busy = false;
-            root.removeAttribute('aria-busy');
+            if (page) root.removeAttribute('aria-busy');
             controls.forEach((item) => {
                 item.disabled = false;
             });
             node('grants-save').disabled = !state || !grantReady;
-            node('roles-status').textContent = '';
+            if (page) node('roles-status').textContent = '';
             roleModal.focus();
             grantModal.focus();
         }
@@ -85,8 +88,13 @@
         body.replaceChildren();
         for (const role of page.content) {
             const row = text('tr');
-            for (const value of [role.code, role.nameVi, role.nameEn, role.active ? labels.on : labels.off])
-                row.append(text('td', value));
+            for (const value of [role.code, role.nameVi, role.nameEn]) row.append(text('td', value));
+            row.append(
+                (table.statusCell || ((label) => text('td', label)))(
+                    role.active ? labels.on : labels.off,
+                    role.active ? 'OPEN' : 'CANCELLED',
+                ),
+            );
             const actions = text('td'),
                 buttons = text('div');
             actions.className = 'table-actions';
@@ -97,7 +105,7 @@
                 const assign = table.actionButton(
                     labels.assign,
                     'assign',
-                    () => void perform(() => openGrants(role, assign)),
+                    () => void perform(() => openGrants(role, assign), { page: false }),
                 );
                 buttons.append(assign);
             }
@@ -160,16 +168,17 @@
     };
     const grantPager = table.pager('function-grants', {
         busy: () => busy,
-        onChange: (params) => perform(() => loadFunctions(params)),
+        onChange: (params) => perform(() => loadFunctions(params), { page: false }),
     });
     const render = () => {
         const root = node('grants-tree');
         root.replaceChildren();
         for (const item of inventory) {
             const label = text('label');
-            label.className = 'd-flex gap-2 p-2 border-bottom';
+            label.className = 'grant-option-card';
             const input = document.createElement('input');
             input.type = 'checkbox';
+            input.className = 'form-check-input';
             input.value = item.code;
             input.checked = state.has(item.code);
             input.disabled =
@@ -180,7 +189,9 @@
                 update();
             });
             const name = document.documentElement.lang === 'en' ? item.nameEn : item.nameVi;
-            label.append(input, text('span', name + ' · ' + item.code + (item.active ? '' : ' · ' + labels.off)));
+            const info = text('span', '', 'grant-option-info');
+            info.append(text('strong', name), text('code', item.code + (item.active ? '' : ' · ' + labels.off)));
+            label.append(input, info);
             root.append(label);
         }
         if (!inventory.length) root.append(text('p', labels.empty));
@@ -221,7 +232,7 @@
     node('grants-search').addEventListener('input', () => {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
-            if (state && !busy) void perform(() => loadFunctions({ ...grantPager.query, page: 0 }));
+            if (state && !busy) void perform(() => loadFunctions({ ...grantPager.query, page: 0 }), { page: false });
         }, 250);
     });
     node('role-create').addEventListener('click', () => edit());
@@ -237,32 +248,38 @@
         if (busy || !window.VietRouteForms.validate(event.currentTarget)) return;
         const form = event.currentTarget,
             path = `${base}/registry/roles/${encodeURIComponent(form.elements.code.value)}`;
-        void perform(async () => {
-            await app.mutate(
-                path,
-                {
-                    nameVi: form.elements.nameVi.value,
-                    nameEn: form.elements.nameEn.value,
-                    active: form.elements.active.checked,
-                    version: currentRole?.version || 0,
-                },
-                currentRole ? 'put' : 'post',
-            );
-            node('role-dialog').close();
-            app.feedback(labels.success, true);
-            await load();
-        });
+        void perform(
+            async () => {
+                await app.mutate(
+                    path,
+                    {
+                        nameVi: form.elements.nameVi.value,
+                        nameEn: form.elements.nameEn.value,
+                        active: form.elements.active.checked,
+                        version: currentRole?.version || 0,
+                    },
+                    currentRole ? 'put' : 'post',
+                );
+                node('role-dialog').close();
+                app.feedback(labels.success, true);
+                await load();
+            },
+            { page: false },
+        );
     });
     node('grants-form').addEventListener('submit', (event) => {
         event.preventDefault();
         if (busy || !state || !grantReady || grantRole.protectedRole || !can('PUT', '/roles/{role}/functions')) return;
         const body = { functionCodes: [...state], version };
-        void perform(async () => {
-            await app.mutate(`${base}/roles/${encodeURIComponent(grantRole.code)}/functions`, body, 'put');
-            node('grants-dialog').close();
-            app.feedback(labels.success, true);
-            await load();
-        });
+        void perform(
+            async () => {
+                await app.mutate(`${base}/roles/${encodeURIComponent(grantRole.code)}/functions`, body, 'put');
+                node('grants-dialog').close();
+                app.feedback(labels.success, true);
+                await load();
+            },
+            { page: false },
+        );
     });
     void perform(async () => {
         const capabilities = (await app.api.get('/api/v1/auth/capabilities')).data.data;

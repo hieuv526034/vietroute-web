@@ -70,15 +70,20 @@
         node('driver-trip-dialog-controls').disabled = busy;
         next = step();
         node('driver-trip-progress').hidden = !next;
-        node('driver-trip-progress').textContent = next?.label || '';
+        (window.VietRouteUI?.setButtonText || ((el, txt) => (el.textContent = txt)))(
+            node('driver-trip-progress'),
+            next?.label || '',
+        );
         form.elements.note.disabled = busy || !next;
     };
-    const perform = async (action) => {
+    const perform = async (action, { page = true } = {}) => {
         if (busy) return;
         busy = true;
-        root.setAttribute('aria-busy', 'true');
-        node('driver-trip-controls').disabled = true;
-        node('driver-trip-status').textContent = labels.loading;
+        if (page) {
+            root.setAttribute('aria-busy', 'true');
+            node('driver-trip-controls').disabled = true;
+            node('driver-trip-status').textContent = labels.loading;
+        }
         node('driver-trip-conflict').hidden = true;
         sync();
         feedback('', false, modal.isOpen ? 'driver-trip-form-feedback' : 'driver-trip-feedback');
@@ -94,9 +99,11 @@
             node('driver-trip-conflict').hidden = error.response?.status !== 409;
         } finally {
             busy = false;
-            root.setAttribute('aria-busy', 'false');
-            node('driver-trip-controls').disabled = false;
-            node('driver-trip-status').textContent = '';
+            if (page) {
+                root.setAttribute('aria-busy', 'false');
+                node('driver-trip-controls').disabled = false;
+                node('driver-trip-status').textContent = '';
+            }
             sync();
             if (modal.isOpen && !node('driver-trip-dialog').contains(document.activeElement))
                 node('driver-trip-dialog-title').focus();
@@ -128,15 +135,15 @@
                 item.carrierName,
                 date(item.departureAt),
                 item.plateNumber,
-                state(item.status),
             ])
                 row.append(text('td', value));
+            row.append((tables.statusCell || ((label) => text('td', label)))(state(item.status), item.status));
             const cell = text('td', '');
             cell.className = 'table-actions';
             if (can('GET', '/{id}'))
                 cell.append(
                     tables.actionButton(`${labels.view}: ${item.code}`, 'view', (trigger) =>
-                        perform(() => open(item, trigger)),
+                        perform(() => open(item, trigger), { page: false }),
                     ),
                 );
             row.append(cell);

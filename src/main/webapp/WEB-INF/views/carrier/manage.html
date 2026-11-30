@@ -10,7 +10,7 @@
         <main
             id="fleet-workspace"
             class="container-xl workspace-page"
-            th:attr="data-kind=${fleetKind},data-feature=${fleetFeature},data-loading=#{ui.loading},data-empty=#{ui.empty},data-edit=#{ui.location.edit},data-create=#{ui.fleet.create},data-save=#{ui.catalog.save},data-active=#{ui.location.active},data-inactive=#{ui.location.inactive},data-no-read=#{ui.accessTree.noRead},data-unlinked=#{ui.fleet.unlinked},data-choose=#{ui.fleet.chooseCarrier},data-pick-count=#{ui.fleet.pickCount}"
+            th:attr="data-kind=${fleetKind},data-feature=${fleetFeature},data-loading=#{ui.loading},data-empty=#{ui.empty},data-edit=#{ui.location.edit},data-view=#{ui.route.view},data-create=#{ui.fleet.create},data-save=#{ui.catalog.save},data-active=#{ui.location.active},data-inactive=#{ui.location.inactive},data-no-read=#{ui.accessTree.noRead},data-unlinked=#{ui.fleet.unlinked},data-choose=#{ui.fleet.chooseCarrier},data-pick-count=#{ui.fleet.pickCount}"
         >
             <div class="page-heading">
                 <p
@@ -82,17 +82,17 @@
                                 th:text="#{ui.search}"
                             ></button>
                             <button
+                                id="fleet-refresh"
+                                type="button"
+                                class="button button-outline"
+                                th:text="#{ui.ops.refresh}"
+                            ></button>
+                            <button
                                 id="fleet-create"
                                 type="button"
                                 class="button"
                                 disabled
                                 th:text="#{ui.fleet.create}"
-                            ></button>
-                            <button
-                                id="fleet-refresh"
-                                type="button"
-                                class="button button-outline"
-                                th:text="#{ui.ops.refresh}"
                             ></button>
                         </div>
                     </form>
@@ -318,7 +318,7 @@
                             ></p>
                         </div>
 
-                        <div>
+                        <div class="dialog-span">
                             <label class="checkbox-label">
                                 <input
                                     name="active"
@@ -366,10 +366,12 @@
                     ></h2>
                     <button
                         type="button"
-                        class="button button-outline"
+                        class="dialog-close"
                         data-dialog-close
-                        th:text="#{ui.ops.close}"
-                    ></button>
+                        th:attr="aria-label=#{ui.ops.close},title=#{ui.ops.close}"
+                    >
+                        &times;
+                    </button>
                 </div>
                 <p
                     id="driver-account-profile"

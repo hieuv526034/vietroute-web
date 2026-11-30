@@ -41,12 +41,6 @@
                 <section class="panel">
                     <div class="panel-heading">
                         <h2 th:text="#{ui.driverTrip.title}"></h2>
-                        <button
-                            id="driver-trip-refresh"
-                            type="button"
-                            class="button button-outline"
-                            th:text="#{ui.ops.refresh}"
-                        ></button>
                     </div>
                     <form
                         id="driver-trip-search"
@@ -96,10 +90,19 @@
                                 class="form-control"
                             />
                         </label>
-                        <button
-                            class="button button-outline"
-                            th:text="#{ui.search}"
-                        ></button>
+                        <div class="toolbar-actions">
+                            <button
+                                type="submit"
+                                class="button"
+                                th:text="#{ui.search}"
+                            ></button>
+                            <button
+                                id="driver-trip-refresh"
+                                type="button"
+                                class="button button-outline"
+                                th:text="#{ui.ops.refresh}"
+                            ></button>
+                        </div>
                     </form>
                     <div
                         class="table-responsive"
@@ -141,10 +144,12 @@
                     ></h2>
                     <button
                         type="button"
-                        class="button button-outline"
+                        class="dialog-close"
                         data-dialog-close
-                        th:text="#{ui.ops.close}"
-                    ></button>
+                        th:attr="aria-label=#{ui.ops.close},title=#{ui.ops.close}"
+                    >
+                        &times;
+                    </button>
                 </div>
                 <div
                     id="driver-trip-form-feedback"

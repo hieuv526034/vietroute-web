@@ -50,15 +50,19 @@
     const pager = tables.pager('scopes', { busy: () => busy, onChange: (query) => perform(() => loadScopes(query)) });
     const memberPager = tables.pager('scope-members', {
         busy: () => busy,
-        onChange: (query) => perform(() => loadMembers(query)),
+        onChange: (query) => perform(() => loadMembers(query), { page: false }),
     });
-    const perform = async (action) => {
+    const perform = async (action, { page = true } = {}) => {
         if (busy) return;
         busy = true;
-        section.setAttribute('aria-busy', 'true');
-        const controls = ['scopes-controls', 'scope-form-controls', 'scope-members-controls', 'scope-member-controls'];
+        const controls = page
+            ? ['scopes-controls', 'scope-form-controls', 'scope-members-controls', 'scope-member-controls']
+            : ['scope-form-controls', 'scope-members-controls', 'scope-member-controls'];
+        if (page) {
+            section.setAttribute('aria-busy', 'true');
+            node('scope-status').textContent = labels.loading;
+        }
         controls.forEach((id) => (node(id).disabled = true));
-        node('scope-status').textContent = labels.loading;
         const feedback = node('scope-dialog').open
             ? 'scope-form-feedback'
             : node('scope-member-dialog').open
@@ -75,9 +79,11 @@
                 node(feedback).append(document.createElement('br'), text('span', labels.conflict));
         } finally {
             busy = false;
-            section.setAttribute('aria-busy', 'false');
+            if (page) {
+                section.setAttribute('aria-busy', 'false');
+                node('scope-status').textContent = '';
+            }
             controls.forEach((id) => (node(id).disabled = false));
-            node('scope-status').textContent = '';
         }
     };
     const editScope = (value) => {
@@ -103,7 +109,10 @@
             row.append(
                 text('td', value.code),
                 text('td', document.documentElement.lang === 'en' ? value.nameEn : value.nameVi),
-                text('td', value.active ? labels.on : labels.off),
+                (tables.statusCell || ((label) => text('td', label)))(
+                    value.active ? labels.on : labels.off,
+                    value.active ? 'OPEN' : 'CANCELLED',
+                ),
             );
             const cell = text('td', '', 'table-actions'),
                 buttons = text('div', '', 'row-actions');
@@ -120,7 +129,7 @@
                         node('scope-members-body').replaceChildren();
                         node('scope-members-title').textContent = `${labels.title} · ${scope.code}`;
                         membersModal.open(trigger);
-                        return perform(() => loadMembers({ page: 0, size: memberPager.query.size }));
+                        return perform(() => loadMembers({ page: 0, size: memberPager.query.size }), { page: false });
                     },
                     false,
                 ),
@@ -158,7 +167,7 @@
             const edit = tables.actionButton(
                 labels.assign + ': ' + value.username,
                 'assign',
-                (trigger) => perform(() => openMember(value, trigger)),
+                (trigger) => perform(() => openMember(value, trigger), { page: false }),
                 false,
             );
             edit.disabled = !can('ASSIGN');
@@ -227,7 +236,7 @@
         if (!busy) void openMember();
     });
     node('scope-user-search').addEventListener('click', () => {
-        if (forms.validate(node('scope-user-search-fields'))) void perform(() => searchUsers());
+        if (forms.validate(node('scope-user-search-fields'))) void perform(() => searchUsers(), { page: false });
     });
     node('scope-user').addEventListener('change', renderRoleChoices);
     node('scopes-refresh').addEventListener('click', () =>
@@ -251,11 +260,14 @@
             active: node('scope-active').checked,
             version: editing?.version || 0,
         };
-        void perform(async () => {
-            await app.mutate(base + '/scopes' + (editing ? '/' + editing.id : ''), body, editing ? 'put' : 'post');
-            node('scope-dialog').close();
-            await loadScopes();
-        });
+        void perform(
+            async () => {
+                await app.mutate(base + '/scopes' + (editing ? '/' + editing.id : ''), body, editing ? 'put' : 'post');
+                node('scope-dialog').close();
+                await loadScopes();
+            },
+            { page: false },
+        );
     });
     node('scope-member-form').addEventListener('submit', (event) => {
         event.preventDefault();
@@ -267,15 +279,18 @@
         }
         const id = member?.userId || Number(node('scope-user').value);
         if (!id) return;
-        void perform(async () => {
-            await app.mutate(
-                `${base}/scopes/${scope.id}/members/${id}`,
-                { roles, active: node('scope-member-active').checked, version: member?.version || 0 },
-                'put',
-            );
-            node('scope-member-dialog').close();
-            await loadMembers();
-        });
+        void perform(
+            async () => {
+                await app.mutate(
+                    `${base}/scopes/${scope.id}/members/${id}`,
+                    { roles, active: node('scope-member-active').checked, version: member?.version || 0 },
+                    'put',
+                );
+                node('scope-member-dialog').close();
+                await loadMembers();
+            },
+            { page: false },
+        );
     });
     new MutationObserver(() => {
         if (section.hidden || loaded || busy) return;

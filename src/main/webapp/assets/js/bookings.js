@@ -80,12 +80,14 @@
             for (const control of moneyForm.elements) control.disabled = busy || !enabled;
         }
     };
-    const perform = async (action) => {
+    const perform = async (action, { page = true } = {}) => {
         if (busy) return;
         busy = true;
-        root.setAttribute('aria-busy', 'true');
-        node('booking-controls').disabled = true;
-        node('booking-status').textContent = labels.loading;
+        if (page) {
+            root.setAttribute('aria-busy', 'true');
+            node('booking-controls').disabled = true;
+            node('booking-status').textContent = labels.loading;
+        }
         node('booking-conflict').hidden = true;
         sync();
         feedback('', false, feedbackId());
@@ -97,9 +99,11 @@
             node('booking-conflict').hidden = error.response?.status !== 409;
         } finally {
             busy = false;
-            root.setAttribute('aria-busy', 'false');
-            node('booking-controls').disabled = false;
-            node('booking-status').textContent = '';
+            if (page) {
+                root.setAttribute('aria-busy', 'false');
+                node('booking-controls').disabled = false;
+                node('booking-status').textContent = '';
+            }
             sync();
             const dialog = createModal.isOpen
                 ? node('booking-create-dialog')
@@ -136,15 +140,15 @@
                 date(item.pickupAt),
                 item.seats,
                 money(item.totalPrice),
-                state(item.status),
             ])
                 row.append(text('td', value));
+            row.append((tables.statusCell || ((label) => text('td', label)))(state(item.status), item.status));
             const cell = text('td', '');
             cell.className = 'table-actions';
             if (can('GET', '/{id}'))
                 cell.append(
                     tables.actionButton(`${labels.view}: ${item.code}`, 'view', (trigger) =>
-                        perform(() => openDetail(item, trigger)),
+                        perform(() => openDetail(item, trigger), { page: false }),
                     ),
                 );
             row.append(cell);
@@ -360,17 +364,25 @@
             ),
         );
     });
-    form.elements.tripId.addEventListener('change', () => perform(() => loadTrip(form.elements.tripId.value)));
-    form.elements.pickupStopId.addEventListener('change', () =>
-        perform(async () => {
-            updateDropoffs();
-            await quote();
-        }),
+    form.elements.tripId.addEventListener('change', () =>
+        perform(() => loadTrip(form.elements.tripId.value), { page: false }),
     );
-    for (const name of ['dropoffStopId', 'seats']) form.elements[name].addEventListener('change', () => perform(quote));
-    node('booking-quote-refresh').addEventListener('click', () => perform(quote));
+    form.elements.pickupStopId.addEventListener('change', () =>
+        perform(
+            async () => {
+                updateDropoffs();
+                await quote();
+            },
+            { page: false },
+        ),
+    );
+    for (const name of ['dropoffStopId', 'seats'])
+        form.elements[name].addEventListener('change', () => perform(quote, { page: false }));
+    node('booking-quote-refresh').addEventListener('click', () => perform(quote, { page: false }));
     if (!customer) {
-        node('booking-create').addEventListener('click', (event) => perform(() => openCreate(event.currentTarget)));
+        node('booking-create').addEventListener('click', (event) =>
+            perform(() => openCreate(event.currentTarget), { page: false }),
+        );
     }
     search.addEventListener('submit', (event) => {
         event.preventDefault();

@@ -29,18 +29,20 @@
         },
     });
     const can = (method, suffix = '') => targets.includes(`${method} ${base}${suffix}`);
-    const run = async (action) => {
+    const run = async (action, { page = true } = {}) => {
         if (busy) return;
         busy = true;
-        node('controls').disabled = true;
+        if (page) {
+            node('controls').disabled = true;
+            root.setAttribute('aria-busy', 'true');
+            node('status').textContent = labels.loading;
+        }
         node('dialog-controls').disabled = true;
-        root.setAttribute('aria-busy', 'true');
         if (placeMap) {
             placeMap.dragging.disable();
             placeMap.keyboard.disable();
             node('location-map').style.pointerEvents = 'none';
         }
-        node('status').textContent = labels.loading;
         const target = editor.isOpen ? 'category-form-feedback' : 'category-feedback';
         feedback('', false, target);
         try {
@@ -50,15 +52,17 @@
             if ([401, 403].includes(error.response?.status)) node('rows').replaceChildren();
         } finally {
             busy = false;
-            node('controls').disabled = false;
+            if (page) {
+                node('controls').disabled = false;
+                root.setAttribute('aria-busy', 'false');
+                node('status').textContent = '';
+            }
             node('dialog-controls').disabled = false;
-            root.setAttribute('aria-busy', 'false');
             if (placeMap) {
                 placeMap.dragging.enable();
                 placeMap.keyboard.enable();
                 node('location-map').style.pointerEvents = '';
             }
-            node('status').textContent = '';
         }
     };
     const rowState = (item, parent = null) => ({ item, parent, children: [], expanded: false, loaded: false });
@@ -72,7 +76,7 @@
         element.type = 'button';
         element.className = className;
         element.textContent = label;
-        element.addEventListener('click', () => void run(() => action(element)));
+        element.addEventListener('click', () => void run(() => action(element), { page: false }));
         return element;
     };
     const appendCell = (row, text) => {
@@ -153,7 +157,12 @@
                       ? `${labels.parentLabel} ${groupFor(item.props.parentRefType)?.name || item.props.parentRefType}`
                       : '—');
         appendCell(row, details);
-        appendCell(row, item.active ? labels.active : labels.stop);
+        const statusCell = appendCell(row, '');
+        const statusChip = document.createElement('span');
+        statusChip.className = 'status-chip';
+        statusChip.dataset.status = item.active ? 'OPEN' : 'CANCELLED';
+        statusChip.textContent = item.active ? labels.active : labels.stop;
+        statusCell.append(statusChip);
         const cell = appendCell(row, '');
         cell.className = 'table-actions';
         const actions = document.createElement('div');
@@ -230,6 +239,8 @@
         node('add-value').hidden = !(group?.active && !group.props.parentRefType && can('POST'));
         node('edit-group').hidden = !(tab && can('GET', '/{id}') && can('PUT', '/{id}'));
         node('add-group').hidden = !can('POST');
+        const groupActions = node('group-actions');
+        if (groupActions) groupActions.hidden = node('edit-group').hidden && node('add-group').hidden;
         node('search').hidden = !tab;
         node('clear-search').hidden = !query;
         node('tree-title').textContent = tab ? tabLabel(tab) : labels.group;
@@ -327,6 +338,14 @@
                         if (busy) return;
                         map.setView([lat, lng], 17);
                         choose({ lat, lng });
+                        const addressInput = node('prop-address');
+                        if (addressInput && (!addressInput.value.trim() || addressInput.dataset.mapFilled === 'true')) {
+                            addressInput.value = title.slice(
+                                0,
+                                addressInput.maxLength > 0 ? addressInput.maxLength : 255,
+                            );
+                            addressInput.dataset.mapFilled = 'true';
+                        }
                     });
                     item.append(option);
                     results.append(item);
@@ -463,8 +482,7 @@
                 input.id = `category-prop-${field.name}`;
                 input.dataset.prop = field.name;
                 input.dataset.type = field.type;
-                label.htmlFor = input.id;
-                label.textContent =
+                const fieldLabel =
                     field.name === 'seatCount'
                         ? labels.seatCount
                         : field.name === 'latitude'
@@ -475,28 +493,43 @@
                               ? labels.address
                               : field.name;
                 input.required = Boolean(field.required);
-                input.className = 'form-control';
-                if (field.values) {
-                    input.append(new Option('—', ''));
-                    for (const value of field.values) input.append(new Option(String(value), String(value)));
-                } else if (field.type === 'boolean') {
+                if (field.type === 'boolean') {
                     input.type = 'checkbox';
+                    input.className = 'form-check-input';
                     input.required = false;
                     input.checked = Boolean(item?.props[field.name]);
-                } else if (field.type === 'number') {
-                    input.type = 'number';
-                    input.step = field.scale == null ? 'any' : String(10 ** -field.scale);
-                    if (field.min != null) input.min = field.min;
-                    if (field.max != null) input.max = field.max;
-                } else if (field.maxLength != null) input.maxLength = field.maxLength;
-                input.value = item?.props[field.name] ?? '';
-                container.append(label, input);
+                    label.className = 'checkbox-label';
+                    const caption = document.createElement('span');
+                    caption.textContent = fieldLabel;
+                    label.append(input, caption);
+                    container.append(label);
+                } else {
+                    input.className = 'form-control';
+                    label.htmlFor = input.id;
+                    label.textContent = fieldLabel;
+                    if (field.values) {
+                        input.append(new Option('—', ''));
+                        for (const value of field.values) input.append(new Option(String(value), String(value)));
+                    } else if (field.type === 'number') {
+                        input.type = 'number';
+                        input.step = field.scale == null ? 'any' : String(10 ** -field.scale);
+                        if (field.min != null) input.min = field.min;
+                        if (field.max != null) input.max = field.max;
+                    } else if (field.maxLength != null) input.maxLength = field.maxLength;
+                    input.value = item?.props[field.name] ?? '';
+                    container.append(label, input);
+                }
                 props.append(container);
             }
         if (type === 'VALUE' && group.code === 'LOCATION') mapPicker(props);
         feedback('', false, 'category-form-feedback');
         editor.open(trigger);
-        requestAnimationFrame(() => form.elements.name.focus());
+        requestAnimationFrame(() => {
+            if (type === 'VALUE' && group.code === 'LOCATION') {
+                props.querySelector('.category-map-picker > button')?.click();
+            }
+            form.elements.name.focus();
+        });
     };
     const loadGroups = async () => {
         if (!can('GET', '/groups') || !can('GET')) {
@@ -578,23 +611,42 @@
             } else await loadTree(tab, '');
         });
     });
-    const toolbarAction = (id, label, icon, action) => {
+    const toolbarAction = (id, label, icon, action, primary = false, container = node('actions')) => {
         const control = table.actionButton(label, icon, action);
         control.id = `category-${id}`;
+        control.className = `button button-small${primary ? '' : ' button-outline'} category-toolbar-btn`;
+        const textSpan = document.createElement('span');
+        textSpan.textContent = label;
+        control.append(textSpan);
         control.hidden = true;
-        node('actions').append(control);
+        container.append(control);
     };
-    toolbarAction('add-value', labels.create, 'add', (trigger) =>
-        openEditor('VALUE', null, rootGroup(), null, trigger),
+    toolbarAction(
+        'add-value',
+        labels.create,
+        'add',
+        (trigger) => openEditor('VALUE', null, rootGroup(), null, trigger),
+        true,
     );
-    toolbarAction('edit-group', labels.editGroup, 'edit', (trigger) =>
-        run(async () => {
-            const detail = await response('/' + tab.id);
-            openEditor('GROUP', { detail }, tab, null, trigger);
-        }),
+    toolbarAction(
+        'edit-group',
+        labels.editGroup,
+        'edit',
+        (trigger) =>
+            run(async () => {
+                const detail = await response('/' + tab.id);
+                openEditor('GROUP', { detail }, tab, null, trigger);
+            }),
+        false,
+        node('group-actions'),
     );
-    toolbarAction('add-group', labels.addGroup, 'addGroup', (trigger) =>
-        openEditor('GROUP', null, null, null, trigger),
+    toolbarAction(
+        'add-group',
+        labels.addGroup,
+        'addGroup',
+        (trigger) => openEditor('GROUP', null, null, null, trigger),
+        false,
+        node('group-actions'),
     );
     void run(async () => {
         targets = (await window.VietRouteAccess.load()).targets;

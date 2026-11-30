@@ -79,6 +79,12 @@
                                 class="button button-outline"
                                 th:text="#{ui.search}"
                             ></button>
+                            <button
+                                id="booking-refresh"
+                                type="button"
+                                class="button button-outline"
+                                th:text="#{ui.ops.refresh}"
+                            ></button>
                             <a
                                 th:if="${customerBookings}"
                                 class="button"
@@ -92,12 +98,6 @@
                                 class="button"
                                 disabled
                                 th:text="#{ui.booking.phoneCreate}"
-                            ></button>
-                            <button
-                                id="booking-refresh"
-                                type="button"
-                                class="button button-outline"
-                                th:text="#{ui.ops.refresh}"
                             ></button>
                         </div>
                     </form>
@@ -142,10 +142,12 @@
                     ></h2>
                     <button
                         type="button"
-                        class="button button-outline"
+                        class="dialog-close"
                         data-dialog-close
-                        th:text="#{ui.ops.close}"
-                    ></button>
+                        th:attr="aria-label=#{ui.ops.close},title=#{ui.ops.close}"
+                    >
+                        &times;
+                    </button>
                 </div>
                 <div
                     id="booking-create-feedback"
@@ -265,10 +267,12 @@
                     ></h2>
                     <button
                         type="button"
-                        class="button button-outline"
+                        class="dialog-close"
                         data-dialog-close
-                        th:text="#{ui.ops.close}"
-                    ></button>
+                        th:attr="aria-label=#{ui.ops.close},title=#{ui.ops.close}"
+                    >
+                        &times;
+                    </button>
                 </div>
                 <div
                     id="booking-detail-feedback"

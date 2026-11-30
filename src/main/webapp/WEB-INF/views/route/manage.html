@@ -81,17 +81,17 @@
                                 th:text="#{ui.search}"
                             ></button>
                             <button
+                                id="route-refresh"
+                                type="button"
+                                class="button button-outline"
+                                th:text="#{ui.ops.refresh}"
+                            ></button>
+                            <button
                                 id="route-create"
                                 type="button"
                                 class="button"
                                 disabled
                                 th:text="#{ui.fleet.create}"
-                            ></button>
-                            <button
-                                id="route-refresh"
-                                type="button"
-                                class="button button-outline"
-                                th:text="#{ui.ops.refresh}"
                             ></button>
                         </div>
                     </form>
@@ -134,10 +134,12 @@
                     ></h2>
                     <button
                         type="button"
-                        class="button button-outline"
+                        class="dialog-close"
                         data-dialog-close
-                        th:text="#{ui.ops.close}"
-                    ></button>
+                        th:attr="aria-label=#{ui.ops.close},title=#{ui.ops.close}"
+                    >
+                        &times;
+                    </button>
                 </div>
                 <div
                     id="route-form-feedback"
@@ -232,7 +234,7 @@
                                         class="form-control"
                                     ></textarea>
                                 </label>
-                                <label class="check-label">
+                                <label class="check-label full-width">
                                     <input
                                         name="active"
                                         type="checkbox"
@@ -245,6 +247,18 @@
                                 id="route-stops"
                                 hidden
                             >
+                                <div class="route-stops-bar">
+                                    <p
+                                        id="route-stops-summary"
+                                        class="form-help m-0"
+                                    ></p>
+                                    <button
+                                        id="route-add-stop-top"
+                                        type="button"
+                                        class="button button-outline"
+                                        th:text="#{ui.route.addStop}"
+                                    ></button>
+                                </div>
                                 <div
                                     id="route-stop-list"
                                     class="route-stop-list"

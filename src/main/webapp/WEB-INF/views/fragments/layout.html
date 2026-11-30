@@ -101,6 +101,37 @@
                     VietRoute
                     <span class="brand-dot">.</span>
                 </a>
+                <div class="quick-nav-links">
+                    <a
+                        th:href="@{/(lang=${currentLocale})}"
+                        th:attr="aria-current=${currentPath == basePath + '/'} ? 'page' : null"
+                    >
+                        <svg th:replace="~{fragments/layout :: icon('home')}"></svg>
+                        <span th:text="#{ui.home}"></span>
+                    </a>
+                    <a
+                        th:href="@{/journeys(lang=${currentLocale})}"
+                        th:attr="aria-current=${currentPath == basePath + '/journeys'} ? 'page' : null"
+                    >
+                        <svg th:replace="~{fragments/layout :: icon('coach')}"></svg>
+                        <span th:text="#{ui.journey.search}"></span>
+                    </a>
+                    <a
+                        th:href="@{/carriers(lang=${currentLocale})}"
+                        th:attr="aria-current=${currentPath == basePath + '/carriers'} ? 'page' : null"
+                    >
+                        <svg th:replace="~{fragments/layout :: icon('carrier')}"></svg>
+                        <span th:text="#{ui.publicCarrier.title}"></span>
+                    </a>
+                    <a
+                        th:if="${currentUser != null}"
+                        th:href="@{/dashboard(lang=${currentLocale})}"
+                        th:attr="aria-current=${currentPath == basePath + '/dashboard'} ? 'page' : null"
+                    >
+                        <svg th:replace="~{fragments/layout :: icon('system')}"></svg>
+                        <span th:text="#{ui.dashboard.title}"></span>
+                    </a>
+                </div>
                 <div class="nav-actions">
                     <details class="navigation-menu">
                         <summary
@@ -154,7 +185,7 @@
                                         th:href="@{/journeys(lang=${currentLocale})}"
                                         th:attr="aria-current=${currentPath == basePath + '/journeys'} ? 'page' : null"
                                     >
-                                        <svg th:replace="~{fragments/layout :: icon('search')}"></svg>
+                                        <svg th:replace="~{fragments/layout :: icon('coach')}"></svg>
                                         <span th:text="#{ui.journey.search}"></span>
                                     </a>
                                     <a
@@ -277,13 +308,56 @@
                 </li>
             </ol>
         </nav>
-        <footer
-            th:fragment="footer"
-            class="site-footer container-xl"
-        >
-            <span>VietRoute © 2026</span>
-            <span th:text="#{ui.footer}">Kết nối hành trình</span>
-        </footer>
+        <th:block th:fragment="footer">
+            <footer class="site-footer container-xl">
+                <span>VietRoute © 2026</span>
+                <span th:text="#{ui.footer}">Kết nối hành trình</span>
+            </footer>
+            <nav
+                class="mobile-bottom-nav"
+                th:attr="aria-label=#{ui.navigation}"
+            >
+                <a
+                    th:href="@{/(lang=${currentLocale})}"
+                    th:attr="aria-current=${currentPath == basePath + '/'} ? 'page' : null"
+                >
+                    <svg th:replace="~{fragments/layout :: icon('home')}"></svg>
+                    <span th:text="#{ui.home}"></span>
+                </a>
+                <a
+                    th:href="@{/journeys(lang=${currentLocale})}"
+                    th:attr="aria-current=${currentPath == basePath + '/journeys'} ? 'page' : null"
+                >
+                    <svg th:replace="~{fragments/layout :: icon('coach')}"></svg>
+                    <span th:text="#{ui.journey.search}"></span>
+                </a>
+                <a
+                    th:if="${currentUser != null}"
+                    th:href="@{/dashboard(lang=${currentLocale})}"
+                    th:attr="aria-current=${currentPath == basePath + '/dashboard'} ? 'page' : null"
+                >
+                    <svg th:replace="~{fragments/layout :: icon('system')}"></svg>
+                    <span th:text="#{ui.dashboard.title}"></span>
+                </a>
+                <a
+                    th:if="${currentUser == null}"
+                    th:href="@{/login(lang=${currentLocale})}"
+                    th:attr="aria-current=${currentPath == basePath + '/login'} ? 'page' : null"
+                >
+                    <svg th:replace="~{fragments/layout :: icon('user')}"></svg>
+                    <span th:text="#{ui.login}"></span>
+                </a>
+                <button
+                    type="button"
+                    id="mobile-menu-trigger"
+                    aria-controls="navigation-links"
+                    aria-expanded="false"
+                >
+                    <svg th:replace="~{fragments/layout :: icon('menu')}"></svg>
+                    <span>Menu</span>
+                </button>
+            </nav>
+        </th:block>
         <th:block th:fragment="scripts">
             <div
                 id="validation-labels"

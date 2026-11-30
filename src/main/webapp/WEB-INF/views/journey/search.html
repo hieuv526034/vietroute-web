@@ -5,12 +5,16 @@
 >
     <head th:replace="~{fragments/layout :: head(#{ui.journey.title})}"></head>
     <body>
+        <link
+            rel="stylesheet"
+            th:href="@{/webjars/leaflet/1.9.4/leaflet.css}"
+        />
         <header th:replace="~{fragments/layout :: header}"></header>
         <nav th:replace="~{fragments/layout :: breadcrumbs}"></nav>
         <main
             id="journey-workspace"
             class="container-xl workspace-page"
-            th:attr="data-authenticated=${currentUser != null},data-available=#{ui.journey.available},data-unavailable=#{ui.journey.unavailable},data-loading=#{ui.loading},data-empty=#{ui.empty},data-choose=#{ui.trip.choose},data-all=#{ui.ops.all},data-detail=#{ui.route.view},data-book=#{ui.journey.book},data-login=#{ui.journey.login},data-pending=#{ui.driverTrip.pending},data-planned=#{ui.driverTrip.planned},data-actual=#{ui.driverTrip.actual},data-confirmed-stop=#{ui.journey.confirmedStop},data-open=#{ui.trip.OPEN},data-in-progress=#{ui.trip.IN_PROGRESS},data-completed=#{ui.trip.COMPLETED},data-cancelled=#{ui.trip.CANCELLED},data-map=#{ui.journey.map},data-pickup=#{ui.route.pickup},data-dropoff=#{ui.route.dropoff}"
+            th:attr="data-authenticated=${currentUser != null},data-available=#{ui.journey.available},data-unavailable=#{ui.journey.unavailable},data-loading=#{ui.loading},data-empty=#{ui.empty},data-choose=#{ui.trip.choose},data-all=#{ui.ops.all},data-detail=#{ui.route.view},data-book=#{ui.journey.book},data-login=#{ui.journey.login},data-pending=#{ui.driverTrip.pending},data-planned=#{ui.driverTrip.planned},data-actual=#{ui.driverTrip.actual},data-confirmed-stop=#{ui.journey.confirmedStop},data-open=#{ui.trip.OPEN},data-in-progress=#{ui.trip.IN_PROGRESS},data-completed=#{ui.trip.COMPLETED},data-cancelled=#{ui.trip.CANCELLED},data-map=#{ui.journey.map},data-pickup=#{ui.route.pickup},data-dropoff=#{ui.route.dropoff},data-carrier=#{ui.fleet.carrier},data-vehicle=#{ui.vehicleType},data-schedule=#{ui.trip.departure}"
         >
             <div class="page-heading">
                 <p
@@ -43,65 +47,98 @@
                         id="journey-form"
                         novalidate
                     >
-                        <div class="dialog-form-grid">
+                        <div class="journey-sides-grid">
                             <div
                                 class="journey-picker"
                                 th:each="side:${ {'from','to'} }"
                                 th:attr="data-side=${side}"
                             >
                                 <h2 th:text="${side == 'from'} ? #{ui.booking.pickup} : #{ui.booking.dropoff}"></h2>
+                                <div class="journey-select-grid">
+                                    <label>
+                                        <span th:text="#{ui.location.province}"></span>
+                                        <select
+                                            data-place-province
+                                            class="form-select"
+                                        ></select>
+                                    </label>
+                                    <label>
+                                        <span th:text="#{ui.category.ward}"></span>
+                                        <select
+                                            data-place-ward
+                                            disabled
+                                            class="form-select"
+                                        ></select>
+                                    </label>
+                                    <label>
+                                        <span th:text="#{ui.route.location}"></span>
+                                        <select
+                                            data-place-select
+                                            disabled
+                                            class="form-select"
+                                        ></select>
+                                    </label>
+                                </div>
+                                <small
+                                    class="text-muted"
+                                    th:text="#{ui.journey.locationHelp}"
+                                ></small>
+                            </div>
+                        </div>
+                        <div class="journey-action-bar">
+                            <div class="journey-date-seats">
                                 <label>
-                                    <span th:text="#{ui.location.province}"></span>
-                                    <select
-                                        data-place-province
-                                        class="form-select"
-                                    ></select>
+                                    <span th:text="#{ui.journey.date}"></span>
+                                    <input
+                                        name="date"
+                                        type="date"
+                                        class="form-control"
+                                    />
                                 </label>
                                 <label>
-                                    <span th:text="#{ui.category.ward}"></span>
-                                    <select
-                                        data-place-ward
-                                        disabled
-                                        class="form-select"
-                                    ></select>
-                                </label>
-                                <label>
-                                    <span th:text="#{ui.route.location}"></span>
-                                    <select
-                                        data-place-select
-                                        disabled
-                                        class="form-select"
-                                    ></select>
-                                    <small
-                                        class="text-muted"
-                                        th:text="#{ui.journey.locationHelp}"
-                                    ></small>
+                                    <span th:text="#{ui.booking.seats}"></span>
+                                    <input
+                                        name="seats"
+                                        type="number"
+                                        min="1"
+                                        max="200"
+                                        step="1"
+                                        required
+                                        value="1"
+                                        class="form-control"
+                                    />
                                 </label>
                             </div>
-                            <label>
-                                <span th:text="#{ui.journey.date}"></span>
-                                <input
-                                    name="date"
-                                    type="date"
-                                    class="form-control"
-                                />
-                            </label>
-                            <label>
-                                <span th:text="#{ui.booking.seats}"></span>
-                                <input
-                                    name="seats"
-                                    type="number"
-                                    min="1"
-                                    max="200"
-                                    step="1"
-                                    required
-                                    value="1"
-                                    class="form-control"
-                                />
-                            </label>
+                            <div class="dialog-actions journey-action-buttons">
+                                <button
+                                    type="button"
+                                    id="journey-filter-toggle"
+                                    class="button button-outline journey-filter-toggle"
+                                    aria-expanded="false"
+                                    aria-controls="journey-filters-panel"
+                                    th:attr="aria-label=#{ui.journey.filters},title=#{ui.journey.filters}"
+                                >
+                                    <svg th:replace="~{fragments/layout :: icon('filter')}"></svg>
+                                    <span
+                                        class="journey-filter-label"
+                                        th:text="#{ui.journey.filters}"
+                                    ></span>
+                                </button>
+                                <button
+                                    class="button journey-search-submit"
+                                    th:text="#{ui.journey.search}"
+                                ></button>
+                            </div>
                         </div>
-                        <details class="journey-filters">
-                            <summary th:text="#{ui.journey.filters}"></summary>
+                        <details
+                            id="journey-filters-panel"
+                            class="journey-filters"
+                        >
+                            <summary
+                                class="visually-hidden"
+                                aria-hidden="true"
+                                th:text="#{ui.journey.filters}"
+                            ></summary>
                             <div class="form-grid">
                                 <label>
                                     <span th:text="#{ui.journey.fromTime}"></span>
@@ -162,12 +199,6 @@
                                 </label>
                             </div>
                         </details>
-                        <div class="dialog-actions">
-                            <button
-                                class="button"
-                                th:text="#{ui.journey.search}"
-                            ></button>
-                        </div>
                     </form>
                 </section>
                 <section class="panel">
@@ -177,7 +208,12 @@
                         th:text="#{ui.booking.pendingNotice}"
                     ></p>
                     <div
+                        id="journey-cards"
+                        class="journey-card-list"
+                    ></div>
+                    <div
                         class="table-responsive"
+                        hidden
                         tabindex="0"
                         role="region"
                         th:attr="aria-label=#{ui.table.scroll}"
@@ -206,7 +242,7 @@
             </fieldset>
             <dialog
                 id="journey-dialog"
-                class="workspace-dialog route-dialog"
+                class="workspace-dialog route-dialog journey-detail-dialog"
                 aria-labelledby="journey-dialog-title"
             >
                 <div class="dialog-heading">
@@ -217,10 +253,12 @@
                     ></h2>
                     <button
                         type="button"
-                        class="button button-outline"
+                        class="dialog-close"
                         data-dialog-close
-                        th:text="#{ui.ops.close}"
-                    ></button>
+                        th:attr="aria-label=#{ui.ops.close},title=#{ui.ops.close}"
+                    >
+                        &times;
+                    </button>
                 </div>
                 <div
                     id="journey-detail-feedback"
@@ -261,12 +299,12 @@
                         >
                             <div
                                 id="journey-summary"
-                                class="route-stop-list"
+                                class="journey-detail-summary"
                             ></div>
                             <p
                                 id="journey-availability"
                                 role="status"
-                                class="muted"
+                                class="journey-detail-availability"
                             ></p>
                         </section>
                         <section
@@ -275,8 +313,30 @@
                             hidden
                         >
                             <div
+                                id="journey-route-map-wrap"
+                                class="journey-route-map-wrap"
+                                hidden
+                            >
+                                <div
+                                    id="journey-route-map"
+                                    class="journey-route-map"
+                                    role="region"
+                                    th:attr="aria-label=#{ui.journey.map}"
+                                ></div>
+                                <div class="journey-route-map-legend">
+                                    <span>
+                                        <span class="journey-map-dot is-done"></span>
+                                        <span th:text="#{ui.journey.confirmedStop}"></span>
+                                    </span>
+                                    <span>
+                                        <span class="journey-map-dot is-planned"></span>
+                                        <span th:text="#{ui.driverTrip.planned}"></span>
+                                    </span>
+                                </div>
+                            </div>
+                            <div
                                 id="journey-stop-list"
-                                class="route-stop-list"
+                                class="journey-timeline"
                             ></div>
                         </section>
                     </div>
@@ -305,6 +365,7 @@
         </main>
         <footer th:replace="~{fragments/layout :: footer}"></footer>
         <th:block th:replace="~{fragments/layout :: scripts}"></th:block>
+        <script th:src="@{/webjars/leaflet/1.9.4/leaflet.js}"></script>
         <script th:src="@{/assets/js/journeys.js}"></script>
     </body>
 </html>

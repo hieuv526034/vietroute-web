@@ -86,7 +86,7 @@ public class UserAPI extends BaseController {
             response.setHeader(HttpHeaders.CACHE_CONTROL, Http.NO_STORE);
             request.setAttribute(Http.VERIFIED_USER_ATTRIBUTE, value.getUser().getId());
             request.setAttribute(Http.JOURNAL_USER_ATTRIBUTE, value.getUser().getId());
-            cookies.set(request, response, value.getAccessToken());
+            cookies.set(request, response, value.getAccessToken(), Boolean.TRUE.equals(body.getRememberMe()));
             return value;
         });
     }
