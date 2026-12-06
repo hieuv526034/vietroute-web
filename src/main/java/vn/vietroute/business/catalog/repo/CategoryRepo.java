@@ -1,9 +1,12 @@
 package vn.vietroute.business.catalog.repo;
 
 import static vn.vietroute.common.base.BaseRepository.booleanValue;
+import static vn.vietroute.common.base.BaseRepository.column;
 import static vn.vietroute.common.base.BaseRepository.instantValue;
 import static vn.vietroute.common.base.BaseRepository.intValue;
 import static vn.vietroute.common.base.BaseRepository.longValue;
+import static vn.vietroute.common.base.BaseRepository.nonNullStringValue;
+import static vn.vietroute.common.base.BaseRepository.nullableLongValue;
 import static vn.vietroute.common.base.BaseRepository.stringValue;
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -36,7 +39,7 @@ public interface CategoryRepo extends JpaRepository<Category, Long> {
         SELECT g.code, g.props->>'parentRefType'
         FROM {h-schema}category g
         WHERE g.group_code = :refType
-        UNION
+        UNION ALL
         SELECT g.code, g.props->>'parentRefType'
         FROM {h-schema}category g
         JOIN branch_types t ON g.group_code = t.parent_code
@@ -44,23 +47,23 @@ public interface CategoryRepo extends JpaRepository<Category, Long> {
     """;
 
     String TREE_CHILDREN = """
-    EXISTS (
+    CASE WHEN EXISTS (
         SELECT 1
         FROM {h-schema}category child
         JOIN branch_types t ON t.code = child.ref_type
         WHERE child.type = 'VALUE' AND child.parent_id = c.id
-    ) AS has_children
+    ) THEN 1 ELSE 0 END AS has_children
     """;
 
     @Query(
         value = TREE_GROUPS +
-            "SELECT c.*, FALSE AS search_match, " +
+            "SELECT c.*, 0 AS search_match, " +
             TREE_CHILDREN +
             """
             FROM {h-schema}category c
             JOIN branch_types t ON t.code = c.ref_type
             WHERE c.type = 'VALUE'
-                AND ((CAST(:parentId AS BIGINT) IS NULL AND c.parent_id IS NULL) OR c.parent_id = :parentId)
+                AND ((CAST(:parentId AS NUMERIC(19, 0)) IS NULL AND c.parent_id IS NULL) OR c.parent_id = :parentId)
             AND (CAST(:active AS BOOLEAN) IS NULL OR c.active = :active)
             ORDER BY c.sort_order, c.id
             """,
@@ -77,24 +80,25 @@ public interface CategoryRepo extends JpaRepository<Category, Long> {
                 JOIN branch_types t ON t.code = c.ref_type
                 WHERE c.type = 'VALUE' AND (:matchAncestors OR c.ref_type = :refType)
                     AND (CAST(:active AS BOOLEAN) IS NULL OR c.active = :active)
-                    AND TRANSLATE(LOWER(CONCAT_WS(' ', c.code, c.name, c.props->>'nameEn',
-                        c.props->>'address', c.props->>'administrativeCode')),
+                    AND TRANSLATE(LOWER(COALESCE(c.code, '') || ' ' || COALESCE(c.name, '') || ' ' ||
+                        COALESCE(c.props->>'nameEn', '') || ' ' || COALESCE(c.props->>'address', '') || ' ' ||
+                        COALESCE(c.props->>'administrativeCode', '')),
                         'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ',
                         'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd')
                         LIKE :keyword ESCAPE '!'
             ), lineage(id, parent_id) AS (
                 SELECT id, parent_id FROM matches
-                UNION
+                UNION ALL
                 SELECT p.id, p.parent_id
                 FROM lineage l
                 JOIN {h-schema}category p ON p.id = l.parent_id AND p.type = 'VALUE'
                 JOIN branch_types t ON t.code = p.ref_type
             )
-            SELECT c.*, EXISTS (SELECT 1 FROM matches m WHERE m.id = c.id) AS search_match,
+            SELECT c.*, CASE WHEN EXISTS (SELECT 1 FROM matches m WHERE m.id = c.id) THEN 1 ELSE 0 END AS search_match,
             """ +
             TREE_CHILDREN +
             """
-            FROM lineage l
+            FROM (SELECT DISTINCT id FROM lineage) l
             JOIN {h-schema}category c ON c.id = l.id
             ORDER BY c.sort_order, c.id
             """,
@@ -126,28 +130,31 @@ public interface CategoryRepo extends JpaRepository<Category, Long> {
 
     @Query(
         value = """
+        WITH RECURSIVE inactive_branch(id) AS (
+            SELECT a.id
+            FROM {h-schema}category a
+            JOIN {h-schema}category ag ON ag.group_code = a.ref_type
+            WHERE NOT a.active OR NOT ag.active
+            UNION ALL
+            SELECT child.id
+            FROM {h-schema}category child
+            JOIN inactive_branch b ON b.id = child.parent_id
+        )
         SELECT c.*, p.name AS parent_name, p.props->> 'nameEn' AS parent_name_en,
             COALESCE(p.active, FALSE) AS parent_active
         FROM {h-schema}category c
         LEFT JOIN {h-schema}category g ON g.group_code=c.ref_type
         LEFT JOIN {h-schema}category p ON p.id=c.parent_id
-        WHERE c.type=:type AND (CAST(:refType AS TEXT) IS NULL OR c.ref_type=:refType)
-            AND ((CAST(:parentId AS BIGINT) IS NULL AND c.parent_id IS NULL) OR c.parent_id=:parentId)
+        WHERE c.type=:type AND (CAST(:refType AS VARCHAR(64)) IS NULL OR c.ref_type=:refType)
+            AND ((CAST(:parentId AS NUMERIC(19, 0)) IS NULL AND c.parent_id IS NULL) OR c.parent_id=:parentId)
             AND (CAST(:active AS BOOLEAN) IS NULL OR c.active=:active)
             AND (NOT :publicOnly OR (c.active AND g.active AND NOT EXISTS (
-                    WITH RECURSIVE ancestors AS (
-                        SELECT a.id, a.parent_id, a.active, a.ref_type FROM {h-schema}category a WHERE a.id=c.parent_id
-                        UNION ALL
-                        SELECT a.id, a.parent_id, a.active, a.ref_type FROM {h-schema}category a
-                        JOIN ancestors previous ON a.id=previous.parent_id
-        )
-                    SELECT 1 FROM ancestors a JOIN {h-schema}category ag ON ag.group_code=a.ref_type
-                    WHERE NOT a.active OR NOT ag.active
-        )))
+                SELECT 1 FROM inactive_branch b WHERE b.id = c.parent_id
+            )))
             AND LOWER(c.code || ' ' || c.name || ' ' || COALESCE(c.props->> 'nameEn', '') ||
             ' ' || COALESCE(c.props->> 'address', '')) LIKE LOWER(:keyword) ESCAPE '!'
         ORDER BY c.sort_order, c.id
-        LIMIT :size OFFSET :offset
+        OFFSET :offset ROWS FETCH NEXT :size ROWS ONLY
         """,
         nativeQuery = true
     )
@@ -164,23 +171,26 @@ public interface CategoryRepo extends JpaRepository<Category, Long> {
 
     @Query(
         value = """
+        WITH RECURSIVE inactive_branch(id) AS (
+            SELECT a.id
+            FROM {h-schema}category a
+            JOIN {h-schema}category ag ON ag.group_code = a.ref_type
+            WHERE NOT a.active OR NOT ag.active
+            UNION ALL
+            SELECT child.id
+            FROM {h-schema}category child
+            JOIN inactive_branch b ON b.id = child.parent_id
+        )
         SELECT COUNT(*)
         FROM {h-schema}category c
         LEFT JOIN {h-schema}category g ON g.group_code=c.ref_type
         LEFT JOIN {h-schema}category p ON p.id=c.parent_id
-        WHERE c.type=:type AND (CAST(:refType AS TEXT) IS NULL OR c.ref_type=:refType)
-            AND ((CAST(:parentId AS BIGINT) IS NULL AND c.parent_id IS NULL) OR c.parent_id=:parentId)
+        WHERE c.type=:type AND (CAST(:refType AS VARCHAR(64)) IS NULL OR c.ref_type=:refType)
+            AND ((CAST(:parentId AS NUMERIC(19, 0)) IS NULL AND c.parent_id IS NULL) OR c.parent_id=:parentId)
             AND (CAST(:active AS BOOLEAN) IS NULL OR c.active=:active)
             AND (NOT :publicOnly OR (c.active AND g.active AND NOT EXISTS (
-                    WITH RECURSIVE ancestors AS (
-                        SELECT a.id, a.parent_id, a.active, a.ref_type FROM {h-schema}category a WHERE a.id=c.parent_id
-                        UNION ALL
-                        SELECT a.id, a.parent_id, a.active, a.ref_type FROM {h-schema}category a
-                        JOIN ancestors previous ON a.id=previous.parent_id
-        )
-                    SELECT 1 FROM ancestors a JOIN {h-schema}category ag ON ag.group_code=a.ref_type
-                    WHERE NOT a.active OR NOT ag.active
-        )))
+                SELECT 1 FROM inactive_branch b WHERE b.id = c.parent_id
+            )))
             AND LOWER(c.code || ' ' || c.name || ' ' || COALESCE(c.props->> 'nameEn', '') ||
             ' ' || COALESCE(c.props->> 'address', '')) LIKE LOWER(:keyword) ESCAPE '!'
         """,
@@ -257,10 +267,14 @@ public interface CategoryRepo extends JpaRepository<Category, Long> {
     }
 
     @Query(
-        value = "SELECT {h-schema}category_props_valid(CAST(:props AS JSONB), CAST(:fields AS JSONB)) ",
+        value = "SELECT CASE WHEN {h-schema}category_props_valid(CAST(:props AS JSONB), CAST(:fields AS JSONB)) THEN 1 ELSE 0 END ",
         nativeQuery = true
     )
-    boolean propsValid(String props, String fields);
+    int propsValidFlag(String props, String fields);
+
+    default boolean propsValid(String props, String fields) {
+        return propsValidFlag(props, fields) > 0;
+    }
 
     default void requireProps(Map<String, Object> props, Map<String, Object> group) {
         try {
@@ -279,32 +293,32 @@ public interface CategoryRepo extends JpaRepository<Category, Long> {
     private static Category map(Map<String, Object> row) {
         try {
             Map<String, Object> props = JSON.readValue(
-                stringValue(row.get("props")),
+                stringValue(column(row, "props")),
                 new TypeReference<LinkedHashMap<String, Object>>() {}
             );
             return Category.builder()
-                .id(longValue(row.get("id")))
-                .code(stringValue(row.get("code")))
-                .type(stringValue(row.get("type")))
-                .name(stringValue(row.get("name")))
-                .description(stringValue(row.get("description")))
-                .refType(stringValue(row.get("ref_type")))
-                .parentId((Long) row.get("parent_id"))
+                .id(longValue(column(row, "id")))
+                .code(stringValue(column(row, "code")))
+                .type(stringValue(column(row, "type")))
+                .name(stringValue(column(row, "name")))
+                .description(nonNullStringValue(column(row, "description")))
+                .refType(stringValue(column(row, "ref_type")))
+                .parentId(nullableLongValue(column(row, "parent_id")))
                 .props(props)
-                .groupCode(stringValue(row.get("group_code")))
-                .valueRef(stringValue(row.get("value_ref")))
-                .active(booleanValue(row.get("active")))
-                .sortOrder(intValue(row.get("sort_order")))
-                .createdAt(instantValue(row.get("created_at")))
-                .updatedAt(instantValue(row.get("updated_at")))
-                .createdBy(longValue(row.get("created_by")))
-                .updatedBy(longValue(row.get("updated_by")))
-                .version(longValue(row.get("version")))
-                .parentName(stringValue(row.get("parent_name")))
-                .parentNameEn(stringValue(row.get("parent_name_en")))
-                .parentActive(booleanValue(row.get("parent_active")))
-                .hasChildren(booleanValue(row.get("has_children")))
-                .searchMatch(booleanValue(row.get("search_match")))
+                .groupCode(stringValue(column(row, "group_code")))
+                .valueRef(stringValue(column(row, "value_ref")))
+                .active(booleanValue(column(row, "active")))
+                .sortOrder(intValue(column(row, "sort_order")))
+                .createdAt(instantValue(column(row, "created_at")))
+                .updatedAt(instantValue(column(row, "updated_at")))
+                .createdBy(longValue(column(row, "created_by")))
+                .updatedBy(longValue(column(row, "updated_by")))
+                .version(longValue(column(row, "version")))
+                .parentName(stringValue(column(row, "parent_name")))
+                .parentNameEn(stringValue(column(row, "parent_name_en")))
+                .parentActive(booleanValue(column(row, "parent_active")))
+                .hasChildren(booleanValue(column(row, "has_children")))
+                .searchMatch(booleanValue(column(row, "search_match")))
                 .build();
         } catch (IOException exception) {
             throw new BusinessException(ErrorCode.DATABASE_UNAVAILABLE);

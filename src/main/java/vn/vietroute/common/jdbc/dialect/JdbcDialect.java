@@ -41,6 +41,14 @@ public interface JdbcDialect {
 
     String vendor();
 
+    default boolean isOracle() {
+        return "oracle".equals(vendor());
+    }
+
+    default boolean isPostgresql() {
+        return "postgresql".equals(vendor());
+    }
+
     String hibernateDialectClassName();
 
     /** Chặn runtime chưa có migration/repository tương ứng, kể cả khi các cờ init đã tắt. */

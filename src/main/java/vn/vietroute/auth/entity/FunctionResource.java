@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
@@ -14,7 +15,14 @@ import lombok.Setter;
 
 /** Model đầy đủ cột bảng auth_function_resources; chỉ DTO mới được nhận/trả ở API. */
 @Entity
-@Table(name = "auth_function_resources")
+@Table(
+    name = "auth_function_resources",
+    indexes = {
+        @Index(name = "auth_function_resources_pkey", columnList = "function_code, kind, target", unique = true),
+        @Index(name = "idx_function_resources_path", columnList = "http_method, path_template, function_code"),
+        @Index(name = "idx_function_resources_target", columnList = "kind, target"),
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor

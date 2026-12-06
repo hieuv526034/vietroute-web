@@ -27,6 +27,7 @@ import vn.vietroute.common.base.BaseEntity;
         @Index(name = "idx_trips_report_departure", columnList = "departure_at, carrier_id, id, scope_id, status"),
         @Index(name = "idx_trips_report_carrier_date", columnList = "carrier_id, departure_at, id, scope_id, status"),
         @Index(name = "idx_trips_service_departure", columnList = "service_source_id, departure_at", unique = true),
+        @Index(name = "idx_trips_daily_service", columnList = "id"),
         @Index(name = "idx_trips_route", columnList = "route_id"),
         @Index(name = "idx_trips_created_by", columnList = "created_by"),
         @Index(name = "idx_trips_updated_by", columnList = "updated_by"),

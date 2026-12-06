@@ -25,6 +25,9 @@ import vn.vietroute.common.base.BaseEntity;
         @Index(name = "category_ref_code", columnList = "ref_type,code", unique = true),
         @Index(name = "idx_category_lookup", columnList = "ref_type,active,sort_order,id"),
         @Index(name = "idx_category_parent", columnList = "ref_type,parent_id,active,sort_order,id"),
+        @Index(name = "idx_category_children", columnList = "parent_id,ref_type,sort_order,id"),
+        @Index(name = "idx_category_created_by", columnList = "created_by"),
+        @Index(name = "idx_category_updated_by", columnList = "updated_by"),
     }
 )
 @Getter
@@ -60,7 +63,7 @@ public class Category extends BaseEntity {
 
     // Thuộc tính riêng hoặc hợp đồng fields của GROUP; không chứa câu SQL hay quyền từ client.
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "props", nullable = false, columnDefinition = "jsonb")
+    @Column(name = "props", nullable = false)
     private Map<String, Object> props;
 
     // Cột sinh chỉ đọc làm đích FK của ref_type.

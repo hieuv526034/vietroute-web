@@ -9,6 +9,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import vn.vietroute.business.trip.dto.projection.TripStopProjection;
+import vn.vietroute.common.base.BaseRepository;
 
 /** Snapshot độc lập danh mục/mẫu tuyến; không trả audit/actor riêng tư trên màn công khai. */
 @Getter
@@ -78,10 +79,10 @@ public class TripStopResponse {
             row.getAddress(),
             row.getLatitude(),
             row.getLongitude(),
-            row.getScheduledArrivalAt(),
-            row.getScheduledDepartureAt(),
-            row.getActualArrivalAt(),
-            row.getActualDepartureAt(),
+            BaseRepository.instantValue(row.getScheduledArrivalAt()),
+            BaseRepository.instantValue(row.getScheduledDepartureAt()),
+            BaseRepository.instantValue(row.getActualArrivalAt()),
+            BaseRepository.instantValue(row.getActualDepartureAt()),
             row.getCumulativeFare(),
             row.getPickupAllowed(),
             row.getDropoffAllowed()

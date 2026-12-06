@@ -8,6 +8,7 @@ import java.time.Instant;
 import org.springframework.stereotype.Repository;
 import vn.vietroute.business.trip.repo.TripRepo.SourceStop;
 import vn.vietroute.business.trip.repo.TripRepo.Template;
+import vn.vietroute.common.base.BaseRepository;
 
 /**
  * Ghi dữ liệu theo lô trên connection của giao dịch nghiệp vụ.
@@ -53,17 +54,22 @@ public class TripStopCustomRepo {
     }
 
     public void shiftSchedules(Connection connection, long id, long delta, long actor) throws SQLException {
-        try (
-            PreparedStatement query = connection.prepareStatement(
-                """
-                UPDATE trip_stops
-                SET scheduled_arrival_at = scheduled_arrival_at + (? * INTERVAL '1 second'),
-                    scheduled_departure_at = scheduled_departure_at + (? * INTERVAL '1 second'), updated_by = ?,
-                    updated_at = CURRENT_TIMESTAMP, version = version + 1
-                WHERE trip_id = ?
-                """
-            )
-        ) {
+        String sql = BaseRepository.isOracle(connection)
+            ? """
+              UPDATE trip_stops
+              SET scheduled_arrival_at = scheduled_arrival_at + NUMTODSINTERVAL(?, 'SECOND'),
+                  scheduled_departure_at = scheduled_departure_at + NUMTODSINTERVAL(?, 'SECOND'), updated_by = ?,
+                  updated_at = CURRENT_TIMESTAMP, version = version + 1
+              WHERE trip_id = ?
+              """
+            : """
+              UPDATE trip_stops
+              SET scheduled_arrival_at = scheduled_arrival_at + (? * INTERVAL '1 second'),
+                  scheduled_departure_at = scheduled_departure_at + (? * INTERVAL '1 second'), updated_by = ?,
+                  updated_at = CURRENT_TIMESTAMP, version = version + 1
+              WHERE trip_id = ?
+              """;
+        try (PreparedStatement query = connection.prepareStatement(sql)) {
             query.setLong(1, delta);
             query.setLong(2, delta);
             query.setLong(3, actor);

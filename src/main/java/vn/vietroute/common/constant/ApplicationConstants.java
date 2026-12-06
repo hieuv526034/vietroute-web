@@ -265,7 +265,7 @@ public final class ApplicationConstants {
             "[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+";
 
         public static final String MIGRATION_RESOURCE =
-            "postgresql/(foundation|auth|catalog|carrier|trip|booking|common)/(([0-9]{3})_[a-z0-9_]+[.]sql)";
+            "(?:postgresql|oracle)/(foundation|auth|catalog|carrier|trip|booking|common)/(([0-9]{3})_[a-z0-9_]+[.]sql)";
 
         public static final String FUNCTION_CODE = "^[A-Z][A-Za-z0-9_]{2,79}$";
 

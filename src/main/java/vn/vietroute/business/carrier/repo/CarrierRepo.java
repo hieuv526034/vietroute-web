@@ -1,9 +1,12 @@
 package vn.vietroute.business.carrier.repo;
 
 import static vn.vietroute.common.base.BaseRepository.booleanValue;
+import static vn.vietroute.common.base.BaseRepository.column;
 import static vn.vietroute.common.base.BaseRepository.instantValue;
 import static vn.vietroute.common.base.BaseRepository.intValue;
 import static vn.vietroute.common.base.BaseRepository.longValue;
+import static vn.vietroute.common.base.BaseRepository.nonNullStringValue;
+import static vn.vietroute.common.base.BaseRepository.nullableLongValue;
 import static vn.vietroute.common.base.BaseRepository.stringValue;
 
 import java.util.List;
@@ -43,18 +46,18 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
     String CARRIER_COLUMNS =
         """
         owner.id, owner.scope_id, owner.code, owner.name, owner.phone, owner.description, owner.active,
-        owner.created_at, owner.updated_at, owner.created_by, owner.updated_by, owner.version, (
+        owner.created_at, owner.updated_at, owner.created_by, owner.updated_by, owner.version, CASE WHEN
         """ +
         UserRoleRepo.UPDATE_VISIBLE +
-        ") AS can_update ";
+        " THEN 1 ELSE 0 END AS can_update ";
 
     String CARRIER_FILTER =
         "FROM {h-schema}carriers owner WHERE " +
         UserRoleRepo.VISIBLE +
         """
         AND (CAST(:active AS BOOLEAN) IS NULL OR owner.active = :active)
-        AND (CAST(:carrierId AS BIGINT) IS NULL OR owner.id = :carrierId)
-        AND LOWER(owner.code || ' ' || owner.name || ' ' || owner.phone) LIKE :keyword ESCAPE '\\'
+        AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR owner.id = :carrierId)
+        AND LOWER(owner.code || ' ' || owner.name || ' ' || owner.phone) LIKE :keyword ESCAPE '!'
         """;
 
     @Query(value = "SELECT COUNT(*) " + CARRIER_FILTER, nativeQuery = true)
@@ -68,7 +71,10 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
     );
 
     @Query(
-        value = "SELECT " + CARRIER_COLUMNS + CARRIER_FILTER + "ORDER BY owner.id DESC LIMIT :pageSize OFFSET :offset ",
+        value = "SELECT " +
+            CARRIER_COLUMNS +
+            CARRIER_FILTER +
+            "ORDER BY owner.id DESC OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<Map<String, Object>> carrierRows(
@@ -156,10 +162,10 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
         """
         item.id, item.scope_id, item.carrier_id, owner.name AS carrier_name, item.code, item.plate_number,
         item.vehicle_type_id, vt.name AS vehicle_type_name, item.capacity, item.active,
-        item.created_at, item.updated_at, item.created_by, item.updated_by, item.version, (
+        item.created_at, item.updated_at, item.created_by, item.updated_by, item.version, CASE WHEN
         """ +
         UserRoleRepo.UPDATE_VISIBLE +
-        ") AS can_update ";
+        " THEN 1 ELSE 0 END AS can_update ";
 
     String VEHICLE_FILTER =
         """
@@ -171,8 +177,8 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
         UserRoleRepo.VISIBLE +
         """
         AND (CAST(:active AS BOOLEAN) IS NULL OR item.active = :active)
-        AND (CAST(:carrierId AS BIGINT) IS NULL OR owner.id = :carrierId)
-        AND LOWER(CONCAT_WS(' ', item.code, item.plate_number, owner.name)) LIKE :keyword ESCAPE '\\'
+        AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR owner.id = :carrierId)
+        AND LOWER(COALESCE(item.code, '') || ' ' || COALESCE(item.plate_number, '') || ' ' || COALESCE(owner.name, '')) LIKE :keyword ESCAPE '!'
         """;
 
     @Query(value = "SELECT COUNT(*) " + VEHICLE_FILTER, nativeQuery = true)
@@ -186,7 +192,10 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
     );
 
     @Query(
-        value = "SELECT " + VEHICLE_COLUMNS + VEHICLE_FILTER + "ORDER BY item.id DESC LIMIT :pageSize OFFSET :offset ",
+        value = "SELECT " +
+            VEHICLE_COLUMNS +
+            VEHICLE_FILTER +
+            "ORDER BY item.id DESC OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<Map<String, Object>> vehicleRows(
@@ -279,12 +288,12 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
     String DRIVER_COLUMNS =
         """
         item.id, item.scope_id, item.carrier_id, owner.name AS carrier_name, item.code, item.name, item.phone,
-        item.user_id, item.active, item.created_at, item.updated_at, item.created_by, item.updated_by, item.version, (
+        item.user_id, item.active, item.created_at, item.updated_at, item.created_by, item.updated_by, item.version, CASE WHEN
         """ +
         UserRoleRepo.UPDATE_VISIBLE +
-        ") AS can_update, ( " +
+        " THEN 1 ELSE 0 END AS can_update, CASE WHEN " +
         UserRoleRepo.ASSIGN_VISIBLE +
-        ") AS can_assign ";
+        " THEN 1 ELSE 0 END AS can_assign ";
 
     String DRIVER_FILTER =
         """
@@ -295,8 +304,8 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
         UserRoleRepo.VISIBLE +
         """
         AND (CAST(:active AS BOOLEAN) IS NULL OR item.active = :active)
-        AND (CAST(:carrierId AS BIGINT) IS NULL OR owner.id = :carrierId)
-        AND LOWER(CONCAT_WS(' ', item.code, item.name, item.phone, owner.name)) LIKE :keyword ESCAPE '\\'
+        AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR owner.id = :carrierId)
+        AND LOWER(COALESCE(item.code, '') || ' ' || COALESCE(item.name, '') || ' ' || COALESCE(item.phone, '') || ' ' || COALESCE(owner.name, '')) LIKE :keyword ESCAPE '!'
         """;
 
     @Query(value = "SELECT COUNT(*) " + DRIVER_FILTER, nativeQuery = true)
@@ -310,7 +319,10 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
     );
 
     @Query(
-        value = "SELECT " + DRIVER_COLUMNS + DRIVER_FILTER + "ORDER BY item.id DESC LIMIT :pageSize OFFSET :offset ",
+        value = "SELECT " +
+            DRIVER_COLUMNS +
+            DRIVER_FILTER +
+            "ORDER BY item.id DESC OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<Map<String, Object>> driverRows(
@@ -427,16 +439,16 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
         return carrierPage(body);
     }
 
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         value = """
         INSERT INTO {h-schema}carriers(scope_id, code, name, phone, description, active,
             scope_code, scope_name_vi, scope_name_en, scope_active, scope_version, created_by, updated_by)
         VALUES (:scope, :code, :name, :phone, :description, :active, :scopeCode, :name, :name, TRUE, 0, :actor, :actor)
-        RETURNING id
         """,
         nativeQuery = true
     )
-    long insertCarrierRow(
+    int insertCarrierRow(
         long scope,
         String code,
         String name,
@@ -447,9 +459,12 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
         long actor
     );
 
+    @Query(value = "SELECT id FROM {h-schema}carriers WHERE code = :code ", nativeQuery = true)
+    long carrierIdByCode(String code);
+
     @Transactional(propagation = Propagation.MANDATORY)
     default long insertCarrier(long scope, CarrierRequest body, long actor) {
-        return insertCarrierRow(
+        insertCarrierRow(
             scope,
             body.getCode(),
             body.getName().strip(),
@@ -459,6 +474,7 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
             "CARRIER_" + scope,
             actor
         );
+        return carrierIdByCode(body.getCode());
     }
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -526,13 +542,13 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
         JOIN {h-schema}auth_user_roles ur ON ur.user_id = u.id
         JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
         JOIN (
-            SELECT scope_id, user_id, BOOL_AND(active) AS active, MAX(version) AS version
+            SELECT scope_id, user_id, MIN(CASE WHEN active THEN 1 ELSE 0 END) AS active_flag, MAX(version) AS version
             FROM {h-schema}auth_user_roles
             WHERE scope_id > 0
             GROUP BY scope_id, user_id
         ) sm ON sm.user_id = u.id
             AND sm.scope_id = :scope
-            AND sm.active
+            AND sm.active_flag = 1
         JOIN (
             SELECT scope_id, user_id, role_code
             FROM {h-schema}auth_user_roles
@@ -554,14 +570,18 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
 
     @Query(
         value = """
-        SELECT EXISTS (
+        SELECT CASE WHEN EXISTS (
             SELECT 1 FROM {h-schema}carrier_trips
             WHERE driver_id = :id AND status IN ('DRAFT', 'OPEN', 'IN_PROGRESS')
-        )
+        ) THEN 1 ELSE 0 END
         """,
         nativeQuery = true
     )
-    boolean driverAssigned(long id);
+    int driverAssignedFlag(long id);
+
+    default boolean driverAssigned(long id) {
+        return driverAssignedFlag(id) > 0;
+    }
 
     default void requireDriverUnassigned(long id) {
         BusinessRules.require(!driverAssigned(id), ErrorCode.RESOURCE_IN_USE);
@@ -594,17 +614,17 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
         );
     }
 
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         value = """
         INSERT INTO {h-schema}carrier_vehicles(carrier_id, scope_id, code, plate_number, vehicle_type_id,
             vehicle_type, capacity, active, created_by, updated_by)
         VALUES (:carrierId, :scope, :code, :plateNumber, :vehicleTypeId, 'VEHICLE_TYPE', :capacity, :active, :actor,
             :actor)
-        RETURNING id
         """,
         nativeQuery = true
     )
-    long insertVehicleRow(
+    int insertVehicleRow(
         long carrierId,
         long scope,
         String code,
@@ -615,9 +635,15 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
         long actor
     );
 
+    @Query(
+        value = "SELECT id FROM {h-schema}carrier_vehicles WHERE carrier_id = :carrierId AND code = :code ",
+        nativeQuery = true
+    )
+    long vehicleIdByCode(long carrierId, String code);
+
     @Transactional(propagation = Propagation.MANDATORY)
     default long insertVehicle(Carrier parent, VehicleRequest body, long actor) {
-        return insertVehicleRow(
+        insertVehicleRow(
             parent.getId(),
             parent.getScopeId(),
             body.getCode(),
@@ -627,6 +653,7 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
             body.isActive(),
             actor
         );
+        return vehicleIdByCode(parent.getId(), body.getCode());
     }
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -674,16 +701,16 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
         );
     }
 
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         value = """
         INSERT INTO {h-schema}carrier_drivers(carrier_id, scope_id, code, name, phone, user_id, active, created_by,
             updated_by)
         VALUES (:carrierId, :scope, :code, :name, :phone, :userId, :active, :actor, :actor)
-        RETURNING id
         """,
         nativeQuery = true
     )
-    long insertDriverRow(
+    int insertDriverRow(
         long carrierId,
         long scope,
         String code,
@@ -694,9 +721,15 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
         long actor
     );
 
+    @Query(
+        value = "SELECT id FROM {h-schema}carrier_drivers WHERE carrier_id = :carrierId AND code = :code ",
+        nativeQuery = true
+    )
+    long driverIdByCode(long carrierId, String code);
+
     @Transactional(propagation = Propagation.MANDATORY)
     default long insertDriver(Carrier parent, DriverRequest body, long actor) {
-        return insertDriverRow(
+        insertDriverRow(
             parent.getId(),
             parent.getScopeId(),
             body.getCode(),
@@ -706,6 +739,7 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
             body.isActive(),
             actor
         );
+        return driverIdByCode(parent.getId(), body.getCode());
     }
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -754,25 +788,25 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
     }
 
     private static <T extends BaseEntity> T audit(T item, Map<String, Object> row) {
-        item.setId(longValue(row.get("id")));
-        item.setCreatedAt(instantValue(row.get("created_at")));
-        item.setUpdatedAt(instantValue(row.get("updated_at")));
-        item.setCreatedBy(longValue(row.get("created_by")));
-        item.setUpdatedBy(longValue(row.get("updated_by")));
-        item.setVersion(longValue(row.get("version")));
+        item.setId(longValue(column(row, "id")));
+        item.setCreatedAt(instantValue(column(row, "created_at")));
+        item.setUpdatedAt(instantValue(column(row, "updated_at")));
+        item.setCreatedBy(longValue(column(row, "created_by")));
+        item.setUpdatedBy(longValue(column(row, "updated_by")));
+        item.setVersion(longValue(column(row, "version")));
         return item;
     }
 
     private static Carrier mapCarrier(Map<String, Object> row) {
         return audit(
             Carrier.builder()
-                .scopeId(longValue(row.get("scope_id")))
-                .canUpdate(booleanValue(row.get("can_update")))
-                .code(stringValue(row.get("code")))
-                .name(stringValue(row.get("name")))
-                .phone(stringValue(row.get("phone")))
-                .description(stringValue(row.get("description")))
-                .active(booleanValue(row.get("active")))
+                .scopeId(longValue(column(row, "scope_id")))
+                .canUpdate(booleanValue(column(row, "can_update")))
+                .code(stringValue(column(row, "code")))
+                .name(stringValue(column(row, "name")))
+                .phone(stringValue(column(row, "phone")))
+                .description(nonNullStringValue(column(row, "description")))
+                .active(booleanValue(column(row, "active")))
                 .build(),
             row
         );
@@ -781,16 +815,16 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
     private static Vehicle mapVehicle(Map<String, Object> row) {
         return audit(
             Vehicle.builder()
-                .scopeId(longValue(row.get("scope_id")))
-                .canUpdate(booleanValue(row.get("can_update")))
-                .carrierId(longValue(row.get("carrier_id")))
-                .carrierName(stringValue(row.get("carrier_name")))
-                .code(stringValue(row.get("code")))
-                .plateNumber(stringValue(row.get("plate_number")))
-                .vehicleTypeId(longValue(row.get("vehicle_type_id")))
-                .vehicleTypeName(stringValue(row.get("vehicle_type_name")))
-                .capacity(intValue(row.get("capacity")))
-                .active(booleanValue(row.get("active")))
+                .scopeId(longValue(column(row, "scope_id")))
+                .canUpdate(booleanValue(column(row, "can_update")))
+                .carrierId(longValue(column(row, "carrier_id")))
+                .carrierName(stringValue(column(row, "carrier_name")))
+                .code(stringValue(column(row, "code")))
+                .plateNumber(stringValue(column(row, "plate_number")))
+                .vehicleTypeId(longValue(column(row, "vehicle_type_id")))
+                .vehicleTypeName(stringValue(column(row, "vehicle_type_name")))
+                .capacity(intValue(column(row, "capacity")))
+                .active(booleanValue(column(row, "active")))
                 .build(),
             row
         );
@@ -799,16 +833,16 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
     private static Driver mapDriver(Map<String, Object> row) {
         return audit(
             Driver.builder()
-                .scopeId(longValue(row.get("scope_id")))
-                .canUpdate(booleanValue(row.get("can_update")))
-                .canAssign(booleanValue(row.get("can_assign")))
-                .carrierId(longValue(row.get("carrier_id")))
-                .carrierName(stringValue(row.get("carrier_name")))
-                .code(stringValue(row.get("code")))
-                .name(stringValue(row.get("name")))
-                .phone(stringValue(row.get("phone")))
-                .userId((Long) row.get("user_id"))
-                .active(booleanValue(row.get("active")))
+                .scopeId(longValue(column(row, "scope_id")))
+                .canUpdate(booleanValue(column(row, "can_update")))
+                .canAssign(booleanValue(column(row, "can_assign")))
+                .carrierId(longValue(column(row, "carrier_id")))
+                .carrierName(stringValue(column(row, "carrier_name")))
+                .code(stringValue(column(row, "code")))
+                .name(stringValue(column(row, "name")))
+                .phone(stringValue(column(row, "phone")))
+                .userId(nullableLongValue(column(row, "user_id")))
+                .active(booleanValue(column(row, "active")))
                 .build(),
             row
         );
@@ -848,7 +882,7 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
     @Query(
         value = "SELECT c.id, c.code, c.name, c.phone, c.description " +
             PUBLIC_FILTER +
-            "ORDER BY c.name, c.id LIMIT :pageSize OFFSET :offset ",
+            "ORDER BY c.name, c.id OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<CarrierLookupProjection> publishedRows(String keyword, int pageSize, long offset);
@@ -886,10 +920,16 @@ public interface CarrierRepo extends JpaRepository<Carrier, Long> {
     }
 
     private static Published published(CarrierLookupProjection row) {
-        return new Published(row.getId(), row.getCode(), row.getName(), row.getPhone(), row.getDescription());
+        return new Published(
+            row.getId(),
+            row.getCode(),
+            row.getName(),
+            row.getPhone(),
+            row.getDescription() == null ? "" : row.getDescription()
+        );
     }
 
     private static String pattern(String search) {
-        return "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return "%" + search.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 }

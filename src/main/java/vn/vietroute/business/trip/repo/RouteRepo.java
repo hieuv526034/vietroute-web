@@ -1,9 +1,11 @@
 package vn.vietroute.business.trip.repo;
 
 import static vn.vietroute.common.base.BaseRepository.booleanValue;
+import static vn.vietroute.common.base.BaseRepository.column;
 import static vn.vietroute.common.base.BaseRepository.instantValue;
 import static vn.vietroute.common.base.BaseRepository.intValue;
 import static vn.vietroute.common.base.BaseRepository.longValue;
+import static vn.vietroute.common.base.BaseRepository.nonNullStringValue;
 import static vn.vietroute.common.base.BaseRepository.stringValue;
 
 import java.util.List;
@@ -22,6 +24,7 @@ import vn.vietroute.business.trip.dto.request.RouteRequest;
 import vn.vietroute.business.trip.dto.response.RouteResponse;
 import vn.vietroute.business.trip.dto.response.RouteStopResponse;
 import vn.vietroute.business.trip.entity.Route;
+import vn.vietroute.common.base.BaseRepository;
 import vn.vietroute.common.base.PageResponse;
 import vn.vietroute.common.constant.ApplicationConstants.Routes;
 import vn.vietroute.common.constant.ErrorCode;
@@ -44,10 +47,10 @@ public interface RouteRepo extends Repository<Route, Long> {
             SELECT COUNT(*)
             FROM {h-schema}carrier_route_stops s
             WHERE s.route_id = r.id
-        ) AS stop_count, (
+        ) AS stop_count, CASE WHEN
         """ +
         UserRoleRepo.UPDATE_VISIBLE +
-        ") AS can_update ";
+        " THEN 1 ELSE 0 END AS can_update ";
 
     String FILTER =
         FROM +
@@ -55,8 +58,8 @@ public interface RouteRepo extends Repository<Route, Long> {
         UserRoleRepo.VISIBLE +
         """
         AND (CAST(:active AS BOOLEAN) IS NULL OR r.active = :active)
-        AND (CAST(:carrierId AS BIGINT) IS NULL OR owner.id = :carrierId)
-        AND LOWER(CONCAT_WS(' ', r.code, r.name_vi, r.name_en, owner.name)) LIKE :keyword ESCAPE '\\'
+        AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR owner.id = :carrierId)
+        AND LOWER(COALESCE(r.code, '') || ' ' || COALESCE(r.name_vi, '') || ' ' || COALESCE(r.name_en, '') || ' ' || COALESCE(owner.name, '')) LIKE :keyword ESCAPE '!'
         """;
 
     @Query(value = "SELECT COUNT(*) " + FILTER, nativeQuery = true)
@@ -70,7 +73,7 @@ public interface RouteRepo extends Repository<Route, Long> {
     );
 
     @Query(
-        value = "SELECT " + COLUMNS + FILTER + "ORDER BY r.id DESC LIMIT :pageSize OFFSET :offset ",
+        value = "SELECT " + COLUMNS + FILTER + "ORDER BY r.id DESC OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<Map<String, Object>> pageRows(
@@ -89,7 +92,7 @@ public interface RouteRepo extends Repository<Route, Long> {
     default PageResponse<RouteResponse> page(CarrierSearch search) {
         UserPrincipal actor = UserPrincipal.current();
         String text = search.getQuery() == null ? "" : search.getQuery().strip().toLowerCase(Locale.ROOT);
-        String keyword = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        String keyword = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         long total = countRows(
             actor.id(),
             actor.tokenVersion(),
@@ -170,8 +173,8 @@ public interface RouteRepo extends Repository<Route, Long> {
     default List<RouteStopResponse> stops(long routeId) {
         return stopRows(routeId)
             .stream()
-            .map(rows -> {
-                return new RouteStopResponse(
+            .map(rows ->
+                new RouteStopResponse(
                     rows.getStopOrder(),
                     rows.getLocationId(),
                     rows.getNameVi(),
@@ -188,48 +191,51 @@ public interface RouteRepo extends Repository<Route, Long> {
                     rows.getProvinceName(),
                     rows.getWardId(),
                     rows.getWardName()
-                );
-            })
+                )
+            )
             .toList();
     }
 
     @Query(
         value = """
-        SELECT l.id AS "locationId", l.active AND w.active AND p.active AS "usable"
+        SELECT l.id AS "locationId", CASE WHEN l.active AND w.active AND p.active THEN 1 ELSE 0 END AS "usable"
         FROM {h-schema}category l
         JOIN {h-schema}category w ON w.type= 'VALUE' AND w.ref_type= 'WARD' AND w.id=l.parent_id
         JOIN {h-schema}category p ON p.type= 'VALUE' AND p.ref_type= 'PROVINCE' AND p.id=w.parent_id
-        WHERE l.id = ANY(:ids)
+        WHERE l.id IN (:ids)
         ORDER BY l.id
         FOR SHARE OF p, w, l
         """,
         nativeQuery = true
     )
-    List<RouteStopProjection> locationRows(Long[] ids);
+    List<RouteStopProjection> locationRows(List<Long> ids);
 
     @Transactional(propagation = Propagation.MANDATORY)
     default void validateLocations(RouteRequest body) {
-        Long[] ids = body
+        List<Long> ids = body
             .getStops()
             .stream()
             .map(stop -> stop.getLocationId())
             .sorted()
-            .toArray(Long[]::new);
+            .toList();
         List<RouteStopProjection> rows = locationRows(ids);
-        BusinessRules.require(rows.size() == ids.length, ErrorCode.ROUTE_INVALID);
-        if (body.isActive()) BusinessRules.require(rows.stream().allMatch(row -> row.getUsable()), ErrorCode.CONFLICT);
+        BusinessRules.require(rows.size() == ids.size(), ErrorCode.ROUTE_INVALID);
+        if (body.isActive()) BusinessRules.require(
+            rows.stream().allMatch(row -> BaseRepository.booleanValue(row.getUsable())),
+            ErrorCode.CONFLICT
+        );
     }
 
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         value = """
         INSERT INTO {h-schema}carrier_routes(carrier_id, scope_id, code, name_vi, name_en, description, active,
             created_by, updated_by)
         VALUES (:carrierId, :scopeId, :code, :nameVi, :nameEn, :description, :active, :actor, :actor)
-        RETURNING id
         """,
         nativeQuery = true
     )
-    long insertRow(
+    int insertRow(
         Long carrierId,
         long scopeId,
         String code,
@@ -240,9 +246,15 @@ public interface RouteRepo extends Repository<Route, Long> {
         long actor
     );
 
+    @Query(
+        value = "SELECT id FROM {h-schema}carrier_routes WHERE carrier_id = :carrierId AND code = :code ",
+        nativeQuery = true
+    )
+    long routeIdByCode(Long carrierId, String code);
+
     @Transactional(propagation = Propagation.MANDATORY)
     default long insert(long scope, RouteRequest body, long actor) {
-        return insertRow(
+        insertRow(
             body.getCarrierId(),
             scope,
             body.getCode(),
@@ -252,6 +264,7 @@ public interface RouteRepo extends Repository<Route, Long> {
             body.isActive(),
             actor
         );
+        return routeIdByCode(body.getCarrierId(), body.getCode());
     }
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -296,22 +309,22 @@ public interface RouteRepo extends Repository<Route, Long> {
 
     private static RouteResponse map(Map<String, Object> row, List<RouteStopResponse> stops) {
         return new RouteResponse(
-            longValue(row.get("id")),
-            longValue(row.get("carrier_id")),
-            longValue(row.get("scope_id")),
-            stringValue(row.get("carrier_name")),
-            stringValue(row.get("code")),
-            stringValue(row.get("name_vi")),
-            stringValue(row.get("name_en")),
-            stringValue(row.get("description")),
-            booleanValue(row.get("active")),
-            intValue(row.get("stop_count")),
-            longValue(row.get("version")),
-            instantValue(row.get("created_at")),
-            instantValue(row.get("updated_at")),
-            longValue(row.get("created_by")),
-            longValue(row.get("updated_by")),
-            booleanValue(row.get("can_update")),
+            longValue(column(row, "id")),
+            longValue(column(row, "carrier_id")),
+            longValue(column(row, "scope_id")),
+            stringValue(column(row, "carrier_name")),
+            stringValue(column(row, "code")),
+            stringValue(column(row, "name_vi")),
+            stringValue(column(row, "name_en")),
+            nonNullStringValue(column(row, "description")),
+            booleanValue(column(row, "active")),
+            intValue(column(row, "stop_count")),
+            longValue(column(row, "version")),
+            instantValue(column(row, "created_at")),
+            instantValue(column(row, "updated_at")),
+            longValue(column(row, "created_by")),
+            longValue(column(row, "updated_by")),
+            booleanValue(column(row, "can_update")),
             stops
         );
     }

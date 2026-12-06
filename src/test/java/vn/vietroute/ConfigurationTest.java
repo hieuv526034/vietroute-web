@@ -10,7 +10,7 @@ import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.zaxxer.hikari.HikariDataSource;
 import java.io.InputStream;
 import java.sql.Driver;
-import java.sql.SQLFeatureNotSupportedException;
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
@@ -180,7 +180,7 @@ class ConfigurationTest {
     }
 
     @Test
-    void oracleApplicationStopsBeforeSchemaOrSqlEvenWhenInitializationIsDisabled() {
+    void oracleSchemaRequiresActiveTransactionAndValidUppercaseIdentifier() {
         for (String enabled : new String[] { "true", "false" }) {
             DatabaseSettings settings = new DatabaseSettings(
                 Map.of(
@@ -197,14 +197,10 @@ class ConfigurationTest {
                 )::get,
                 false
             );
-            IllegalStateException error = assertThrows(IllegalStateException.class, () ->
-                new DatabaseConfig().jdbcSchema(settings)
-            );
-            assertTrue(error.getMessage().contains("Oracle 26ai"));
-            assertTrue(error.getMessage().contains("migration"));
-            assertThrows(SQLFeatureNotSupportedException.class, () ->
-                settings.getDialect().selectSchema(null, "TEST_APP")
-            );
+            JdbcSchema schema = new DatabaseConfig().jdbcSchema(settings);
+            assertEquals("VIETROUTE_APP", schema.name());
+            assertTrue(schema.dialect().isOracle());
+            assertThrows(SQLException.class, () -> settings.getDialect().selectSchema(null, "TEST_APP"));
         }
     }
 

@@ -1,7 +1,6 @@
 package vn.vietroute.business.booking.dto.projection;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 
 /** Sự kiện đơn và thu/hoàn; tên cột dùng chung cho lịch sử và kiểm requestKey. */
 public interface BookingEventProjection {
@@ -21,5 +20,5 @@ public interface BookingEventProjection {
 
     String getToStatus();
 
-    Instant getCreatedAt();
+    Object getCreatedAt();
 }

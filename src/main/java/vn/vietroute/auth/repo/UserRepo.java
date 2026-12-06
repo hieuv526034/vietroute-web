@@ -1,6 +1,7 @@
 package vn.vietroute.auth.repo;
 
 import static vn.vietroute.common.base.BaseRepository.booleanValue;
+import static vn.vietroute.common.base.BaseRepository.column;
 import static vn.vietroute.common.base.BaseRepository.instantValue;
 import static vn.vietroute.common.base.BaseRepository.intValue;
 import static vn.vietroute.common.base.BaseRepository.longValue;
@@ -8,6 +9,9 @@ import static vn.vietroute.common.base.BaseRepository.stringValue;
 
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -33,31 +37,6 @@ public interface UserRepo extends JpaRepository<User, Long> {
         SELECT u.id, u.username, u.display_name, u.email, u.email_verified_at, u.activation_pending,
             u.active, u.must_change_password, u.token_version, u.version, u.created_at, u.updated_at, u.created_by,
             u.updated_by
-        , ARRAY(
-            SELECT r.code
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY r.code
-        ) AS role_codes, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS resource_targets, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted AND r.all_scopes
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS global_targets
         FROM {h-schema}auth_users u
         WHERE u.id = :id AND NOT u.deleted
         """,
@@ -65,11 +44,53 @@ public interface UserRepo extends JpaRepository<User, Long> {
     )
     Map<String, Object> sessionRow(@Param("id") Long id);
 
+    @Query(
+        value = """
+        SELECT r.code
+        FROM {h-schema}auth_user_roles ur
+        JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
+        WHERE ur.user_id = :id AND ur.scope_id = 0 AND ur.active
+        ORDER BY r.code
+        """,
+        nativeQuery = true
+    )
+    List<String> userRoleCodes(@Param("id") long id);
+
+    @Query(
+        value = """
+        SELECT DISTINCT fr.target
+        FROM {h-schema}auth_user_roles ur
+        JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
+        JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
+        JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
+        JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
+        WHERE ur.user_id = :id AND ur.scope_id = 0 AND ur.active
+        ORDER BY fr.target
+        """,
+        nativeQuery = true
+    )
+    List<String> userResourceTargets(@Param("id") long id);
+
+    @Query(
+        value = """
+        SELECT DISTINCT fr.target
+        FROM {h-schema}auth_user_roles ur
+        JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted AND r.all_scopes
+        JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
+        JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
+        JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
+        WHERE ur.user_id = :id AND ur.scope_id = 0 AND ur.active
+        ORDER BY fr.target
+        """,
+        nativeQuery = true
+    )
+    List<String> userGlobalTargets(@Param("id") long id);
+
     /** Projection phiên đăng nhập chỉ đọc cột được phép, không lấy password hash. */
     @Transactional(readOnly = true)
     default User load(Long id) {
         Map<String, Object> row = sessionRow(id);
-        return row == null || row.isEmpty() ? null : account(row);
+        return row == null || row.isEmpty() ? null : hydrate(row);
     }
 
     @Query(
@@ -77,31 +98,6 @@ public interface UserRepo extends JpaRepository<User, Long> {
         SELECT u.id, u.username, u.display_name, u.email, u.email_verified_at, u.activation_pending,
             u.password_hash, u.active, u.must_change_password, u.failed_login_attempts, u.locked_until,
             u.token_version, u.version, u.created_at, u.updated_at, u.created_by, u.updated_by
-        , ARRAY(
-            SELECT r.code
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY r.code
-        ) AS role_codes, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS resource_targets, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted AND r.all_scopes
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS global_targets
         FROM {h-schema}auth_users u
         WHERE u.username = :username AND NOT u.deleted
         """,
@@ -114,31 +110,6 @@ public interface UserRepo extends JpaRepository<User, Long> {
         SELECT u.id, u.username, u.display_name, u.email, u.email_verified_at, u.activation_pending,
             u.password_hash, u.active, u.must_change_password, u.failed_login_attempts, u.locked_until,
             u.token_version, u.version, u.created_at, u.updated_at, u.created_by, u.updated_by
-        , ARRAY(
-            SELECT r.code
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY r.code
-        ) AS role_codes, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS resource_targets, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted AND r.all_scopes
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS global_targets
         FROM {h-schema}auth_users u
         WHERE u.username = :username AND NOT u.deleted
         FOR UPDATE OF u
@@ -152,31 +123,6 @@ public interface UserRepo extends JpaRepository<User, Long> {
         SELECT u.id, u.username, u.display_name, u.email, u.email_verified_at, u.activation_pending,
             u.password_hash, u.active, u.must_change_password, u.failed_login_attempts, u.locked_until,
             u.token_version, u.version, u.created_at, u.updated_at, u.created_by, u.updated_by
-        , ARRAY(
-            SELECT r.code
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY r.code
-        ) AS role_codes, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS resource_targets, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted AND r.all_scopes
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS global_targets
         FROM {h-schema}auth_users u
         WHERE u.id = :id AND NOT u.deleted
         """,
@@ -189,31 +135,6 @@ public interface UserRepo extends JpaRepository<User, Long> {
         SELECT u.id, u.username, u.display_name, u.email, u.email_verified_at, u.activation_pending,
             u.password_hash, u.active, u.must_change_password, u.failed_login_attempts, u.locked_until,
             u.token_version, u.version, u.created_at, u.updated_at, u.created_by, u.updated_by
-        , ARRAY(
-            SELECT r.code
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY r.code
-        ) AS role_codes, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS resource_targets, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted AND r.all_scopes
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS global_targets
         FROM {h-schema}auth_users u
         WHERE u.id = :id AND NOT u.deleted
         FOR UPDATE OF u
@@ -225,13 +146,13 @@ public interface UserRepo extends JpaRepository<User, Long> {
     @Transactional(propagation = Propagation.MANDATORY)
     default User findByUsername(String username, boolean lock) {
         Map<String, Object> row = lock ? byUsernameLocked(username) : byUsername(username);
-        return row == null || row.isEmpty() ? null : account(row);
+        return row == null || row.isEmpty() ? null : hydrate(row);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     default User load(Long id, boolean lock) {
         Map<String, Object> row = lock ? accountLockedRow(id) : accountRow(id);
-        return row == null || row.isEmpty() ? null : account(row);
+        return row == null || row.isEmpty() ? null : hydrate(row);
     }
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -256,51 +177,25 @@ public interface UserRepo extends JpaRepository<User, Long> {
         recordFailureRow(id, attempts, lockedUntil, SystemActor.ID);
     }
 
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         value = """
-        UPDATE {h-schema}auth_users u
+        UPDATE {h-schema}auth_users
         SET failed_login_attempts = 0, locked_until = NULL, updated_at = CURRENT_TIMESTAMP, updated_by = :systemActor,
             version = version + 1
-        WHERE u.id = :id AND NOT u.deleted
-        RETURNING
-            u.id, u.username, u.display_name, u.email, u.email_verified_at, u.activation_pending,
-            u.password_hash, u.active, u.must_change_password, u.failed_login_attempts, u.locked_until,
-            u.token_version, u.version, u.created_at, u.updated_at, u.created_by, u.updated_by
-        , ARRAY(
-            SELECT r.code
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY r.code
-        ) AS role_codes, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS resource_targets, ARRAY(
-            SELECT DISTINCT fr.target
-            FROM {h-schema}auth_user_roles ur
-            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted AND r.all_scopes
-            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-            WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-            ORDER BY fr.target
-        ) AS global_targets
+        WHERE id = :id AND NOT deleted
         """,
         nativeQuery = true
     )
-    Map<String, Object> completeLoginRow(@Param("id") long id, @Param("systemActor") long actor);
+    int completeLoginUpdate(@Param("id") long id, @Param("systemActor") long actor);
 
     @Transactional(propagation = Propagation.MANDATORY)
     default User completeLogin(long id) {
-        Map<String, Object> row = completeLoginRow(id, SystemActor.ID);
+        int updated = completeLoginUpdate(id, SystemActor.ID);
+        if (updated != 1) throw new BusinessException(ErrorCode.DATABASE_UNAVAILABLE);
+        Map<String, Object> row = accountRow(id);
         if (row == null || row.isEmpty()) throw new BusinessException(ErrorCode.DATABASE_UNAVAILABLE);
-        return account(row);
+        return hydrate(row);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -325,10 +220,13 @@ public interface UserRepo extends JpaRepository<User, Long> {
 
     @Query(
         value = """
-        SELECT hash
+        SELECT previous_password_hash_1 AS hash
         FROM {h-schema}auth_users
-        CROSS JOIN LATERAL UNNEST(ARRAY [previous_password_hash_1, previous_password_hash_2]) hash
-        WHERE id = :userId AND hash IS NOT NULL
+        WHERE id = :userId AND previous_password_hash_1 IS NOT NULL
+        UNION ALL
+        SELECT previous_password_hash_2 AS hash
+        FROM {h-schema}auth_users
+        WHERE id = :userId AND previous_password_hash_2 IS NOT NULL
         """,
         nativeQuery = true
     )
@@ -349,25 +247,18 @@ public interface UserRepo extends JpaRepository<User, Long> {
     @Query(
         value = """
         SELECT u.id, u.username, u.display_name, u.email, u.email_verified_at, u.updated_by, u.active,
-            u.activation_pending,
-            u.must_change_password, FALSE AS email_verification_required, u.locked_until,
-            u.version, u.created_at, u.updated_at, COALESCE((
-                SELECT STRING_AGG(role_code, ','
-                    ORDER BY role_code)
-                FROM {h-schema}auth_user_roles
-                WHERE user_id = u.id AND scope_id = 0
-        ), '') AS roles
+            u.activation_pending, u.must_change_password, u.locked_until, u.version, u.created_at, u.updated_at
         FROM {h-schema}auth_users u
         WHERE NOT u.deleted AND u.id <> :systemId
             AND LOWER(u.username) LIKE :usernamePrefix ESCAPE '!'
-            AND (CAST(:roleCode AS TEXT) IS NULL OR EXISTS (
+            AND (CAST(:roleCode AS VARCHAR(24)) IS NULL OR EXISTS (
                 SELECT 1
                 FROM {h-schema}auth_user_roles ur
                 WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.role_code = :roleCode
-        ))
+            ))
             AND (CAST(:active AS BOOLEAN) IS NULL OR u.active = :active)
         ORDER BY u.username, u.id
-        LIMIT :pageSize OFFSET :offset
+        OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY
         """,
         nativeQuery = true
     )
@@ -382,15 +273,26 @@ public interface UserRepo extends JpaRepository<User, Long> {
 
     @Query(
         value = """
+        SELECT user_id, role_code
+        FROM {h-schema}auth_user_roles
+        WHERE scope_id = 0 AND user_id IN (:ids)
+        ORDER BY user_id, role_code
+        """,
+        nativeQuery = true
+    )
+    List<Map<String, Object>> globalRoleRows(@Param("ids") List<Long> ids);
+
+    @Query(
+        value = """
         SELECT COUNT(*)
         FROM {h-schema}auth_users u
         WHERE NOT u.deleted AND u.id <> :systemId
             AND LOWER(u.username) LIKE :usernamePrefix ESCAPE '!'
-            AND (CAST(:roleCode AS TEXT) IS NULL OR EXISTS (
+            AND (CAST(:roleCode AS VARCHAR(24)) IS NULL OR EXISTS (
                 SELECT 1
                 FROM {h-schema}auth_user_roles ur
                 WHERE ur.user_id = u.id AND ur.scope_id = 0 AND ur.role_code = :roleCode
-        ))
+            ))
             AND (CAST(:active AS BOOLEAN) IS NULL OR u.active = :active)
         """,
         nativeQuery = true
@@ -409,16 +311,29 @@ public interface UserRepo extends JpaRepository<User, Long> {
             page.getUsername().toLowerCase(Locale.ROOT).replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         String role = page.getRole() == null || page.getRole().isBlank() ? null : page.getRole();
         long total = searchCount(SystemActor.ID, username, role, page.getActive());
-        List<UserDTO> content = searchRows(
+        List<Map<String, Object>> rows = searchRows(
             SystemActor.ID,
             username,
             role,
             page.getActive(),
             page.getSize(),
             page.offset()
-        )
+        );
+        Map<Long, Set<String>> rolesByUser = new LinkedHashMap<>();
+        if (!rows.isEmpty()) {
+            List<Long> ids = rows
+                .stream()
+                .map(row -> longValue(column(row, "id")))
+                .toList();
+            for (Map<String, Object> roleRow : globalRoleRows(ids)) {
+                rolesByUser
+                    .computeIfAbsent(longValue(column(roleRow, "user_id")), ignored -> new LinkedHashSet<>())
+                    .add(stringValue(column(roleRow, "role_code")));
+            }
+        }
+        List<UserDTO> content = rows
             .stream()
-            .map(UserRepo::summary)
+            .map(row -> summary(row, rolesByUser.getOrDefault(longValue(column(row, "id")), Set.of())))
             .toList();
         return PageResponse.of(content, page, total);
     }
@@ -427,14 +342,22 @@ public interface UserRepo extends JpaRepository<User, Long> {
     @Query(value = "SELECT u.* FROM {h-schema}auth_users u WHERE u.id = :id FOR UPDATE ", nativeQuery = true)
     User lock(@Param("id") long id);
 
-    @Query(value = "SELECT COUNT(*) > 0 FROM {h-schema}auth_users WHERE username = :name ", nativeQuery = true)
-    boolean existsUsername(@Param("name") String username);
+    @Query(value = "SELECT COUNT(*) FROM {h-schema}auth_users WHERE username = :name ", nativeQuery = true)
+    long countUsername(@Param("name") String username);
+
+    default boolean existsUsername(String username) {
+        return countUsername(username) > 0;
+    }
 
     @Query(
-        value = "SELECT COUNT(*) > 0 FROM {h-schema}auth_users WHERE email = :email AND NOT deleted ",
+        value = "SELECT COUNT(*) FROM {h-schema}auth_users WHERE email = :email AND NOT deleted ",
         nativeQuery = true
     )
-    boolean existsEmail(@Param("email") String email);
+    long countEmail(@Param("email") String email);
+
+    default boolean existsEmail(String email) {
+        return countEmail(email) > 0;
+    }
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = "SELECT CAST(PG_ADVISORY_XACT_LOCK(781205611) AS TEXT) ", nativeQuery = true)
@@ -445,21 +368,24 @@ public interface UserRepo extends JpaRepository<User, Long> {
     Long bootstrapId(@Param("username") String username);
 
     @Transactional(propagation = Propagation.MANDATORY)
-    @Query(
-        value = """
-        INSERT INTO {h-schema}auth_users(username, password_hash, display_name, created_by, updated_by,
-            email, email_verified_at, active, activation_pending, must_change_password)
-        VALUES (:username, :hash, 'Quản trị viên', :actor, :actor, :email, CURRENT_TIMESTAMP, TRUE, FALSE, FALSE)
-        RETURNING id
-        """,
-        nativeQuery = true
-    )
-    long insertBootstrap(
-        @Param("username") String username,
-        @Param("email") String email,
-        @Param("hash") String hash,
-        @Param("actor") long actor
-    );
+    default long insertBootstrap(String username, String email, String hash, long actor) {
+        Instant now = Instant.now();
+        User admin = User.builder()
+            .username(username)
+            .passwordHash(hash)
+            .displayName("Quản trị viên")
+            .email(email)
+            .emailVerifiedAt(now)
+            .active(true)
+            .activationPending(false)
+            .mustChangePassword(false)
+            .createdAt(now)
+            .updatedAt(now)
+            .createdBy(actor)
+            .updatedBy(actor)
+            .build();
+        return saveAndFlush(admin).getId();
+    }
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -467,13 +393,17 @@ public interface UserRepo extends JpaRepository<User, Long> {
         value = """
         UPDATE {h-schema}auth_users
         SET email = :email, email_verified_at = CASE
-            WHEN email IS DISTINCT FROM :email OR email_verified_at IS NULL THEN CURRENT_TIMESTAMP
+            WHEN (email <> :email OR (email IS NULL AND CAST(:email AS VARCHAR(254)) IS NOT NULL)
+                OR (email IS NOT NULL AND CAST(:email AS VARCHAR(254)) IS NULL))
+                OR email_verified_at IS NULL THEN CURRENT_TIMESTAMP
             ELSE email_verified_at
         END, active = TRUE, deleted = FALSE, activation_pending = FALSE, must_change_password = FALSE,
             token_version = token_version + 1, version = version + 1,
             updated_at = CURRENT_TIMESTAMP, updated_by = :actor
         WHERE id = :id
-            AND (email IS DISTINCT FROM :email OR email_verified_at IS NULL OR NOT active OR deleted
+            AND ((email <> :email OR (email IS NULL AND CAST(:email AS VARCHAR(254)) IS NOT NULL)
+                OR (email IS NOT NULL AND CAST(:email AS VARCHAR(254)) IS NULL))
+                OR email_verified_at IS NULL OR NOT active OR deleted
                 OR activation_pending OR must_change_password)
         """,
         nativeQuery = true
@@ -485,8 +415,12 @@ public interface UserRepo extends JpaRepository<User, Long> {
     @Query(
         value = """
         INSERT INTO {h-schema}auth_user_roles(user_id, role_code, created_by, updated_by)
-        VALUES (:id, :role, :actor, :actor)
-            ON CONFLICT DO NOTHING
+        SELECT :id, :role, :actor, :actor
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM {h-schema}auth_user_roles existing
+            WHERE existing.user_id = :id AND existing.role_code = :role AND existing.scope_id = 0
+        )
         """,
         nativeQuery = true
     )
@@ -520,66 +454,68 @@ public interface UserRepo extends JpaRepository<User, Long> {
     )
     int softDelete(@Param("id") long id, @Param("actor") long actor);
 
-    private static User account(Map<String, Object> result) {
+    private User hydrate(Map<String, Object> result) {
+        long userId = longValue(column(result, "id"));
         return User.builder()
-            .id(longValue(result.get("id")))
-            .username(stringValue(result.get("username")))
-            .displayName(stringValue(result.get("display_name")))
-            .email(stringValue(result.get("email")))
+            .id(userId)
+            .username(stringValue(column(result, "username")))
+            .displayName(stringValue(column(result, "display_name")))
+            .email(stringValue(column(result, "email")))
             .emailVerifiedAt(instant(result, "email_verified_at"))
-            .activationPending(booleanValue(result.get("activation_pending")))
-            .passwordHash(stringValue(result.get("password_hash")))
-            .active(booleanValue(result.get("active")))
-            .mustChangePassword(booleanValue(result.get("must_change_password")))
-            .failedLoginAttempts(intValue(result.get("failed_login_attempts")))
+            .activationPending(booleanValue(column(result, "activation_pending")))
+            .passwordHash(stringValue(column(result, "password_hash")))
+            .active(booleanValue(column(result, "active")))
+            .mustChangePassword(booleanValue(column(result, "must_change_password")))
+            .failedLoginAttempts(intValue(column(result, "failed_login_attempts")))
             .lockedUntil(instant(result, "locked_until"))
-            .tokenVersion(longValue(result.get("token_version")))
-            .version(longValue(result.get("version")))
+            .tokenVersion(longValue(column(result, "token_version")))
+            .version(longValue(column(result, "version")))
             .createdAt(instant(result, "created_at"))
             .updatedAt(instant(result, "updated_at"))
-            .createdBy(longValue(result.get("created_by")))
-            .updatedBy(longValue(result.get("updated_by")))
-            .roles(roles(result))
-            .targets(targets(result))
-            .globalTargets(strings(result, "global_targets"))
+            .createdBy(longValue(column(result, "created_by")))
+            .updatedBy(longValue(column(result, "updated_by")))
+            .roles(Set.copyOf(userRoleCodes(userId)))
+            .targets(Set.copyOf(userResourceTargets(userId)))
+            .globalTargets(Set.copyOf(userGlobalTargets(userId)))
             .build();
     }
 
     private static Instant instant(Map<String, Object> row, String key) {
-        return instantValue(row.get(key));
+        return instantValue(column(row, key));
     }
 
-    static Set<String> strings(Map<String, Object> row, String column) {
-        Object value = row.get(column);
+    static Set<String> strings(Map<String, Object> row, String columnName) {
+        Object value = column(row, columnName);
         if (value == null) return Set.of();
-        return Set.copyOf(Arrays.asList((String[]) value));
+        if (value instanceof String[] array) return Set.copyOf(Arrays.asList(array));
+        if (value instanceof Collection<?> collection) {
+            Set<String> set = new LinkedHashSet<>();
+            for (Object item : collection) {
+                if (item != null) set.add(item.toString());
+            }
+            return Set.copyOf(set);
+        }
+        String text = stringValue(value);
+        if (text == null || text.isEmpty()) return Set.of();
+        return Set.copyOf(Arrays.asList(text.split(",")));
     }
 
-    private static Set<String> roles(Map<String, Object> row) {
-        return strings(row, "role_codes");
-    }
-
-    private static Set<String> targets(Map<String, Object> row) {
-        return strings(row, "resource_targets");
-    }
-
-    private static UserDTO summary(Map<String, Object> row) {
+    private static UserDTO summary(Map<String, Object> row, Set<String> roles) {
         UserDTO dto = new UserDTO();
-        dto.setId(longValue(row.get("id")));
-        dto.setUsername(stringValue(row.get("username")));
-        dto.setDisplayName(stringValue(row.get("display_name")));
-        dto.setEmail(stringValue(row.get("email")));
-        dto.setActive(booleanValue(row.get("active")));
-        dto.setMustChangePassword(booleanValue(row.get("must_change_password")));
-        dto.setActivationPending(booleanValue(row.get("activation_pending")));
-        dto.setEmailVerifiedAt(instantValue(row.get("email_verified_at")));
+        dto.setId(longValue(column(row, "id")));
+        dto.setUsername(stringValue(column(row, "username")));
+        dto.setDisplayName(stringValue(column(row, "display_name")));
+        dto.setEmail(stringValue(column(row, "email")));
+        dto.setActive(booleanValue(column(row, "active")));
+        dto.setMustChangePassword(booleanValue(column(row, "must_change_password")));
+        dto.setActivationPending(booleanValue(column(row, "activation_pending")));
+        dto.setEmailVerifiedAt(instantValue(column(row, "email_verified_at")));
         dto.setEmailVerificationRequired(false);
-        dto.setCreatedAt(instantValue(row.get("created_at")));
-        String roles = stringValue(row.get("roles"));
-        dto.setRoles(roles.isEmpty() ? Set.of() : Set.copyOf(Arrays.asList(roles.split(","))));
-        dto.setVersion(longValue(row.get("version")));
-        dto.setUpdatedAt(instantValue(row.get("updated_at")));
-        dto.setUpdatedBy(longValue(row.get("updated_by")));
+        dto.setCreatedAt(instantValue(column(row, "created_at")));
+        dto.setRoles(roles == null || roles.isEmpty() ? Set.of() : Set.copyOf(roles));
+        dto.setVersion(longValue(column(row, "version")));
+        dto.setUpdatedAt(instantValue(column(row, "updated_at")));
+        dto.setUpdatedBy(longValue(column(row, "updated_by")));
         return dto;
     }
 }

@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vietroute.auth.entity.FunctionResource;
+import vn.vietroute.common.base.BaseRepository;
 
 /**
  * Repository bảng FunctionResource; CRUD JPA và SQL batch/query phức tạp cùng transaction server.
@@ -42,8 +43,10 @@ public interface FunctionResourceRepo extends JpaRepository<FunctionResource, Lo
         if (functions.isEmpty()) return result;
         for (Map<String, Object> row : targetsRows(functions)) {
             result
-                .computeIfAbsent((String) row.get("function_code"), ignored -> new LinkedHashSet<>())
-                .add((String) row.get("target"));
+                .computeIfAbsent(BaseRepository.stringValue(BaseRepository.column(row, "function_code")), ignored ->
+                    new LinkedHashSet<>()
+                )
+                .add(BaseRepository.stringValue(BaseRepository.column(row, "target")));
         }
         return result;
     }

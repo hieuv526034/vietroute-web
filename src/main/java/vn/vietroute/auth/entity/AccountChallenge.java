@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import lombok.Getter;
@@ -13,7 +14,14 @@ import lombok.Setter;
 
 /** Model đầy đủ cột bảng auth_account_challenges; chỉ DTO mới được nhận/trả ở API. */
 @Entity
-@Table(name = "auth_account_challenges")
+@Table(
+    name = "auth_account_challenges",
+    indexes = {
+        @Index(name = "auth_account_challenges_pkey", columnList = "user_id, purpose", unique = true),
+        @Index(name = "idx_auth_account_challenges_created_by", columnList = "created_by"),
+        @Index(name = "idx_auth_account_challenges_updated_by", columnList = "updated_by"),
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor

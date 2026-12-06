@@ -1,11 +1,14 @@
 package vn.vietroute.business.booking.repo;
 
 import static vn.vietroute.common.base.BaseRepository.booleanValue;
+import static vn.vietroute.common.base.BaseRepository.column;
 import static vn.vietroute.common.base.BaseRepository.decimalValue;
 import static vn.vietroute.common.base.BaseRepository.instantValue;
 import static vn.vietroute.common.base.BaseRepository.intValue;
 import static vn.vietroute.common.base.BaseRepository.longValue;
+import static vn.vietroute.common.base.BaseRepository.nullableLongValue;
 import static vn.vietroute.common.base.BaseRepository.stringValue;
+import static vn.vietroute.common.base.BaseRepository.uuidValue;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -28,7 +31,6 @@ import vn.vietroute.auth.security.UserPrincipal;
 import vn.vietroute.business.booking.constant.BookingStatus;
 import vn.vietroute.business.booking.dto.projection.BookingEventProjection;
 import vn.vietroute.business.booking.dto.projection.BookingPassengerProjection;
-import vn.vietroute.business.booking.dto.projection.BookingTransitionProjection;
 import vn.vietroute.business.booking.dto.projection.BookingTripProjection;
 import vn.vietroute.business.booking.dto.request.BookingRequest;
 import vn.vietroute.business.booking.dto.response.BookingEventResponse;
@@ -40,6 +42,7 @@ import vn.vietroute.business.booking.dto.search.BookingTripSearch;
 import vn.vietroute.business.booking.entity.Booking;
 import vn.vietroute.business.trip.constant.TripStatus;
 import vn.vietroute.business.trip.dto.projection.TripStopProjection;
+import vn.vietroute.common.base.BaseRepository;
 import vn.vietroute.common.base.PageRequest;
 import vn.vietroute.common.base.PageResponse;
 import vn.vietroute.common.constant.ApplicationConstants.Routes;
@@ -138,14 +141,14 @@ public interface BookingRepo extends Repository<Booking, Long> {
         " THEN t.plate_number END AS plate_number ";
 
     String PERMISSION =
-        "((CAST(:customerId AS BIGINT) IS NULL AND " +
+        "((CAST(:customerId AS NUMERIC(19, 0)) IS NULL AND " +
         UserRoleRepo.VISIBLE +
-        ") OR (CAST(:customerId AS BIGINT) IS NOT NULL AND b.customer_id = :customerId)) ";
+        ") OR (CAST(:customerId AS NUMERIC(19, 0)) IS NOT NULL AND b.customer_id = :customerId)) ";
 
     String CAN_UPDATE =
-        "CASE WHEN CAST(:customerId AS BIGINT) IS NULL THEN ( " +
+        "CASE WHEN CAST(:customerId AS NUMERIC(19, 0)) IS NULL THEN (CASE WHEN " +
         UserRoleRepo.UPDATE_VISIBLE +
-        ") ELSE b.customer_id = :customerId END ";
+        " THEN 1 ELSE 0 END) ELSE (CASE WHEN b.customer_id = :customerId THEN 1 ELSE 0 END) END ";
 
     String PASSENGERS_FILTER = FROM + "WHERE b.trip_id = :tripId AND b.status IN ( 'CONFIRMED' , 'COMPLETED' ) ";
 
@@ -160,7 +163,7 @@ public interface BookingRepo extends Repository<Booking, Long> {
             b.contact_name AS "contactName", b.contact_phone AS "contactPhone", b.status
         """ +
             PASSENGERS_FILTER +
-            "ORDER BY b.pickup_order, b.dropoff_order, b.id LIMIT :pageSize OFFSET :offset ",
+            "ORDER BY b.pickup_order, b.dropoff_order, b.id OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<BookingPassengerProjection> passengersRows(long tripId, int pageSize, long offset);
@@ -199,7 +202,7 @@ public interface BookingRepo extends Repository<Booking, Long> {
         """
         AND owner.active
         AND (t.status = 'IN_PROGRESS' OR (t.status = 'OPEN' AND t.departure_at > CURRENT_TIMESTAMP))
-        AND STRPOS(LOWER(CONCAT_WS(' ', t.code, t.name_vi, t.name_en, owner.name)), :keyword) > 0
+        AND LOWER(COALESCE(t.code, '') || ' ' || COALESCE(t.name_vi, '') || ' ' || COALESCE(t.name_en, '') || ' ' || COALESCE(owner.name, '')) LIKE :keyword ESCAPE '!'
         """;
 
     @Query(value = "SELECT COUNT(*) " + CHOICES_FILTER, nativeQuery = true)
@@ -211,7 +214,7 @@ public interface BookingRepo extends Repository<Booking, Long> {
             t.name_en AS "nameEn", t.departure_at AS "departureAt"
         """ +
             CHOICES_FILTER +
-            "ORDER BY t.departure_at, t.id LIMIT :pageSize OFFSET :offset ",
+            "ORDER BY t.departure_at, t.id OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<BookingTripProjection> choicesRows(
@@ -226,7 +229,8 @@ public interface BookingRepo extends Repository<Booking, Long> {
     @Transactional(readOnly = true)
     default PageResponse<BookingTripChoiceResponse> choices(BookingTripSearch body) {
         UserPrincipal actor = UserPrincipal.current();
-        String keyword = body.getQuery() == null ? "" : body.getQuery().strip().toLowerCase(Locale.ROOT);
+        String text = body.getQuery() == null ? "" : body.getQuery().strip().toLowerCase(Locale.ROOT);
+        String keyword = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         long total = choicesCount(actor.id(), actor.tokenVersion(), actor.getTarget(), keyword);
         List<BookingTripChoiceResponse> result = choicesRows(
             actor.id(),
@@ -244,7 +248,7 @@ public interface BookingRepo extends Repository<Booking, Long> {
                     row.getCarrierName(),
                     row.getNameVi(),
                     row.getNameEn(),
-                    row.getDepartureAt()
+                    BaseRepository.instantValue(row.getDepartureAt())
                 );
             })
             .toList();
@@ -287,7 +291,7 @@ public interface BookingRepo extends Repository<Booking, Long> {
     @Query(
         value = """
         SELECT t.id, t.carrier_id AS "carrierId", t.scope_id AS "scopeId", t.status,
-            t.departure_at AS "departureAt", owner.active AND scope.active AS "accepting"
+            t.departure_at AS "departureAt", CASE WHEN owner.active AND scope.active THEN 1 ELSE 0 END AS "accepting"
         FROM {h-schema}carrier_trips t
         JOIN {h-schema}carriers owner ON owner.id = t.carrier_id AND owner.scope_id = t.scope_id
         JOIN (
@@ -304,7 +308,7 @@ public interface BookingRepo extends Repository<Booking, Long> {
     @Query(
         value = """
         SELECT t.id, t.carrier_id AS "carrierId", t.scope_id AS "scopeId", t.status,
-            t.departure_at AS "departureAt", owner.active AND scope.active AS "accepting"
+            t.departure_at AS "departureAt", CASE WHEN owner.active AND scope.active THEN 1 ELSE 0 END AS "accepting"
         FROM {h-schema}carrier_trips t
         JOIN {h-schema}carriers owner ON owner.id = t.carrier_id AND owner.scope_id = t.scope_id
         JOIN (
@@ -329,8 +333,8 @@ public interface BookingRepo extends Repository<Booking, Long> {
             row.getCarrierId(),
             row.getScopeId(),
             TripStatus.valueOf(row.getStatus()),
-            row.getDepartureAt(),
-            row.getAccepting()
+            BaseRepository.instantValue(row.getDepartureAt()),
+            BaseRepository.booleanValue(row.getAccepting())
         );
     }
 
@@ -356,8 +360,8 @@ public interface BookingRepo extends Repository<Booking, Long> {
             row.getCumulativeFare(),
             row.getPickupAllowed(),
             row.getDropoffAllowed(),
-            row.getScheduledDepartureAt(),
-            row.getActualDepartureAt()
+            BaseRepository.instantValue(row.getScheduledDepartureAt()),
+            BaseRepository.instantValue(row.getActualDepartureAt())
         );
     }
 
@@ -437,9 +441,9 @@ public interface BookingRepo extends Repository<Booking, Long> {
         "WHERE " +
         PERMISSION +
         """
-        AND (CAST(:tripId AS BIGINT) IS NULL OR b.trip_id = :tripId)
-        AND (CAST(:status AS TEXT) IS NULL OR b.status = :status)
-        AND STRPOS(LOWER(CONCAT_WS(' ', b.code, t.code, b.contact_name, b.contact_phone)), :keyword) > 0
+        AND (CAST(:tripId AS NUMERIC(19, 0)) IS NULL OR b.trip_id = :tripId)
+        AND (CAST(:status AS VARCHAR(20)) IS NULL OR b.status = :status)
+        AND LOWER(COALESCE(b.code, '') || ' ' || COALESCE(t.code, '') || ' ' || COALESCE(b.contact_name, '') || ' ' || COALESCE(b.contact_phone, '')) LIKE :keyword ESCAPE '!'
         """;
 
     @Query(value = "SELECT COUNT(*) " + FILTER, nativeQuery = true)
@@ -460,7 +464,7 @@ public interface BookingRepo extends Repository<Booking, Long> {
             CAN_UPDATE +
             ") AS can_update " +
             FILTER +
-            "ORDER BY b.id DESC LIMIT :pageSize OFFSET :offset ",
+            "ORDER BY b.id DESC OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<Map<String, Object>> searchRows(
@@ -480,7 +484,8 @@ public interface BookingRepo extends Repository<Booking, Long> {
     default PageResponse<BookingResponse> page(BookingSearch body, Long customerId) {
         UserPrincipal actor = UserPrincipal.current();
         String status = body.getStatus() == null ? null : body.getStatus().name();
-        String keyword = body.getQuery() == null ? "" : body.getQuery().strip().toLowerCase(Locale.ROOT);
+        String text = body.getQuery() == null ? "" : body.getQuery().strip().toLowerCase(Locale.ROOT);
+        String keyword = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         long total = searchCount(
             actor.id(),
             actor.tokenVersion(),
@@ -510,14 +515,18 @@ public interface BookingRepo extends Repository<Booking, Long> {
 
     @Query(
         value = """
-        SELECT EXISTS (
+        SELECT CASE WHEN EXISTS (
             SELECT 1 FROM {h-schema}bookings
             WHERE customer_id = :customerId AND source_code = 'WEB' AND status IN ('PENDING', 'CONFIRMED')
-        )
+        ) THEN 1 ELSE 0 END
         """,
         nativeQuery = true
     )
-    boolean hasActive(long customerId);
+    int hasActiveFlag(long customerId);
+
+    default boolean hasActive(long customerId) {
+        return hasActiveFlag(customerId) > 0;
+    }
 
     default void requireNoActive(long id) {
         BusinessRules.require(!hasActive(id), ErrorCode.BOOKING_ACTIVE);
@@ -544,6 +553,7 @@ public interface BookingRepo extends Repository<Booking, Long> {
         return id;
     }
 
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         value = """
         INSERT INTO {h-schema}bookings(trip_id, carrier_id, scope_id, customer_id, source_code, source_id,
@@ -551,11 +561,10 @@ public interface BookingRepo extends Repository<Booking, Long> {
             contact_name, contact_phone, request_key, created_by, updated_by)
         VALUES (:tripId, :carrierId, :scopeId, :customerId, :source, :sourceId, :pickupId, :dropoffId, :pickupOrder,
                 :dropoffOrder, :seats, :price, :total, :contactName, :contactPhone, :requestKey, :actor, :actor)
-        RETURNING id
         """,
         nativeQuery = true
     )
-    long insertRow(
+    int insertRow(
         long tripId,
         long carrierId,
         long scopeId,
@@ -587,7 +596,7 @@ public interface BookingRepo extends Repository<Booking, Long> {
         long actor
     ) {
         BigDecimal price = dropoff.getFare().subtract(pickup.getFare());
-        return insertRow(
+        insertRow(
             trip.getId(),
             trip.getCarrierId(),
             trip.getScopeId(),
@@ -606,6 +615,7 @@ public interface BookingRepo extends Repository<Booking, Long> {
             body.getRequestKey(),
             actor
         );
+        return BusinessRules.requireFound(requestId(body.getRequestKey()));
     }
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -677,22 +687,23 @@ public interface BookingRepo extends Repository<Booking, Long> {
         );
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
     @Query(
         value = """
-        SELECT COUNT(*)
-        FROM (
-            SELECT id
-            FROM {h-schema}bookings
-            WHERE trip_id = :tripId
-                AND status IN ('PENDING', 'CONFIRMED')
-            ORDER BY id
-            FOR UPDATE
-        ) LOCKED
+        SELECT id
+        FROM {h-schema}bookings
+        WHERE trip_id = :tripId
+            AND status IN ('PENDING', 'CONFIRMED')
+        ORDER BY id
+        FOR UPDATE
         """,
         nativeQuery = true
     )
-    long lockActiveForTrip(long tripId);
+    List<Long> lockActiveRowsForTrip(long tripId);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    default long lockActiveForTrip(long tripId) {
+        return lockActiveRowsForTrip(tripId).size();
+    }
 
     @Getter
     @Setter
@@ -789,7 +800,7 @@ public interface BookingRepo extends Repository<Booking, Long> {
             FROM {h-schema}booking_events
             WHERE booking_id = :id
             ORDER BY id DESC
-            LIMIT 100
+            FETCH FIRST 100 ROWS ONLY
         ) e
         ORDER BY id
         """,
@@ -807,98 +818,76 @@ public interface BookingRepo extends Repository<Booking, Long> {
                     row.getFromStatus(),
                     row.getToStatus(),
                     row.getAmount(),
-                    row.getNote(),
-                    row.getCreatedAt()
+                    row.getNote() == null ? "" : row.getNote(),
+                    BaseRepository.instantValue(row.getCreatedAt())
                 )
             )
             .toList();
     }
 
     private static Row map(Map<String, Object> r, List<BookingEventResponse> events) {
-        BookingStatus status = BookingStatus.valueOf(stringValue(r.get("status")));
-        BigDecimal paid = decimalValue(r.get("paid_amount")),
-            refunded = decimalValue(r.get("refunded_amount"));
+        BookingStatus status = BookingStatus.valueOf(stringValue(column(r, "status")));
+        BigDecimal paid = decimalValue(column(r, "paid_amount")),
+            refunded = decimalValue(column(r, "refunded_amount"));
         BookingResponse response = new BookingResponse(
-            longValue(r.get("id")),
-            stringValue(r.get("code")),
-            longValue(r.get("trip_id")),
-            stringValue(r.get("trip_code")),
-            longValue(r.get("carrier_id")),
-            longValue(r.get("scope_id")),
-            stringValue(r.get("carrier_name")),
-            stringValue(r.get("carrier_phone")),
-            stringValue(r.get("source_code")),
-            longValue(r.get("pickup_stop_id")),
-            longValue(r.get("dropoff_stop_id")),
-            intValue(r.get("pickup_order")),
-            intValue(r.get("dropoff_order")),
-            stringValue(r.get("pickup_vi")),
-            stringValue(r.get("pickup_en")),
-            stringValue(r.get("dropoff_vi")),
-            stringValue(r.get("dropoff_en")),
-            instantValue(r.get("pickup_at")),
-            instantValue(r.get("dropoff_at")),
-            intValue(r.get("seats")),
-            decimalValue(r.get("unit_price")),
-            decimalValue(r.get("total_price")),
-            stringValue(r.get("contact_name")),
-            stringValue(r.get("contact_phone")),
+            longValue(column(r, "id")),
+            stringValue(column(r, "code")),
+            longValue(column(r, "trip_id")),
+            stringValue(column(r, "trip_code")),
+            longValue(column(r, "carrier_id")),
+            longValue(column(r, "scope_id")),
+            stringValue(column(r, "carrier_name")),
+            stringValue(column(r, "carrier_phone")),
+            stringValue(column(r, "source_code")),
+            longValue(column(r, "pickup_stop_id")),
+            longValue(column(r, "dropoff_stop_id")),
+            intValue(column(r, "pickup_order")),
+            intValue(column(r, "dropoff_order")),
+            stringValue(column(r, "pickup_vi")),
+            stringValue(column(r, "pickup_en")),
+            stringValue(column(r, "dropoff_vi")),
+            stringValue(column(r, "dropoff_en")),
+            instantValue(column(r, "pickup_at")),
+            instantValue(column(r, "dropoff_at")),
+            intValue(column(r, "seats")),
+            decimalValue(column(r, "unit_price")),
+            decimalValue(column(r, "total_price")),
+            stringValue(column(r, "contact_name")),
+            stringValue(column(r, "contact_phone")),
             status,
             paid,
             refunded,
             status == BookingStatus.CANCELLED && paid.compareTo(refunded) > 0,
-            longValue(r.get("version")),
-            booleanValue(r.get("can_update")),
-            instantValue(r.get("created_at")),
+            longValue(column(r, "version")),
+            booleanValue(column(r, "can_update")),
+            instantValue(column(r, "created_at")),
             events,
-            stringValue(r.get("driver_name")),
-            stringValue(r.get("driver_phone")),
-            stringValue(r.get("plate_number"))
+            stringValue(column(r, "driver_name")),
+            stringValue(column(r, "driver_phone")),
+            stringValue(column(r, "plate_number"))
         );
         return new Row(
             response,
-            (Long) r.get("customer_id"),
-            longValue(r.get("created_by")),
-            (UUID) r.get("request_key")
+            nullableLongValue(column(r, "customer_id")),
+            longValue(column(r, "created_by")),
+            uuidValue(column(r, "request_key"))
         );
     }
 
     @Query(
         value = """
-        WITH parameters AS (
-            SELECT CAST(:state AS TEXT) AS state, CAST(:note AS TEXT) AS note, CAST(:actor AS BIGINT) AS actor
-        ), targets AS MATERIALIZED (
-            SELECT b.id, b.trip_id, b.carrier_id, b.scope_id, b.status, b.version
-            FROM {h-schema}bookings b
-            WHERE b.trip_id = :tripId
-                AND ((:state = 'CANCELLED' AND b.status IN ('PENDING', 'CONFIRMED'))
-                    OR (:state = 'REJECTED' AND b.status = 'PENDING' AND b.pickup_order <= :stopOrder)
-                    OR (:state = 'COMPLETED' AND b.status = 'CONFIRMED' AND b.dropoff_order <= :stopOrder))
-            ORDER BY b.id
-            FOR UPDATE OF b
-        ), changed AS (
-            UPDATE {h-schema}bookings b
-            SET status = p.state, updated_at = CURRENT_TIMESTAMP, updated_by = p.actor, version = b.version + 1
-            FROM targets old, parameters p
-            WHERE b.id = old.id AND b.trip_id = old.trip_id AND b.carrier_id = old.carrier_id
-                AND b.scope_id = old.scope_id
-                AND b.version = old.version
-            RETURNING b.id, b.trip_id, b.carrier_id, b.scope_id, old.status AS from_status
-        ), logged AS (
-            INSERT INTO {h-schema}booking_events(booking_id, trip_id, carrier_id, scope_id, from_status, to_status,
-                event_type, note, amount, created_by)
-            SELECT c.id, c.trip_id, c.carrier_id, c.scope_id, c.from_status, p.state, p.state, p.note, 0, p.actor
-            FROM changed c
-            CROSS JOIN parameters p
-            ORDER BY c.id
-            RETURNING booking_id
-        )
-        SELECT (SELECT COUNT(*) FROM targets) AS "targetCount", (SELECT COUNT(*) FROM changed) AS "changedCount",
-            (SELECT COUNT(*) FROM logged) AS "loggedCount"
+        SELECT b.id, b.trip_id, b.carrier_id, b.scope_id, b.status, b.version
+        FROM {h-schema}bookings b
+        WHERE b.trip_id = :tripId
+            AND ((:state = 'CANCELLED' AND b.status IN ('PENDING', 'CONFIRMED'))
+                OR (:state = 'REJECTED' AND b.status = 'PENDING' AND b.pickup_order <= :stopOrder)
+                OR (:state = 'COMPLETED' AND b.status = 'CONFIRMED' AND b.dropoff_order <= :stopOrder))
+        ORDER BY b.id
+        FOR UPDATE OF b
         """,
         nativeQuery = true
     )
-    List<BookingTransitionProjection> transitionRows(String state, String note, long actor, long tripId, int stopOrder);
+    List<Map<String, Object>> transitionTargets(String state, long tripId, int stopOrder);
 
     @Transactional(propagation = Propagation.MANDATORY)
     default void cancelled(long tripId, String reason, long actor) {
@@ -928,10 +917,34 @@ public interface BookingRepo extends Repository<Booking, Long> {
     }
 
     private void transition(long tripId, int order, BookingStatus state, String note, long actor) {
-        BookingTransitionProjection row = transitionRows(state.name(), note, actor, tripId, order).get(0);
-        BusinessRules.require(
-            row.getTargetCount() == row.getChangedCount() && row.getTargetCount() == row.getLoggedCount(),
-            ErrorCode.STALE_VERSION
-        );
+        List<Map<String, Object>> targets = transitionTargets(state.name(), tripId, order);
+        for (Map<String, Object> target : targets) {
+            long id = longValue(column(target, "id"));
+            long tId = longValue(column(target, "trip_id"));
+            long cId = longValue(column(target, "carrier_id"));
+            long sId = longValue(column(target, "scope_id"));
+            long version = longValue(column(target, "version"));
+            String fromStatus = stringValue(column(target, "status"));
+            BusinessRules.require(
+                stateRow(state.name(), actor, id, tId, cId, sId, version) == 1,
+                ErrorCode.STALE_VERSION
+            );
+            BusinessRules.require(
+                eventRow(
+                    id,
+                    tId,
+                    cId,
+                    sId,
+                    fromStatus,
+                    state.name(),
+                    state.name(),
+                    note,
+                    BigDecimal.ZERO,
+                    null,
+                    actor
+                ) == 1,
+                ErrorCode.DATABASE_UNAVAILABLE
+            );
+        }
     }
 }

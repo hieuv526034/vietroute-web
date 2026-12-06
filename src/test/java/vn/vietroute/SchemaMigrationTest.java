@@ -73,8 +73,14 @@ class SchemaMigrationTest {
             }
         }
         Set<String> listed = new HashSet<>();
-        for (String version : MigrationCatalog.versions()) assertTrue(listed.add(MigrationCatalog.resource(version)));
-        assertEquals(11, listed.size());
+        for (String version : MigrationCatalog.versions("postgresql")) {
+            assertTrue(listed.add(MigrationCatalog.resource("postgresql", version)));
+        }
+        for (String version : MigrationCatalog.versions("oracle")) {
+            assertTrue(listed.add(MigrationCatalog.resource("oracle", version)));
+        }
+        assertEquals(11, MigrationCatalog.versions("postgresql").size());
+        assertEquals(8, MigrationCatalog.versions("oracle").size());
         assertEquals(packaged, listed);
     }
 

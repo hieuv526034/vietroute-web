@@ -1,5 +1,6 @@
 package vn.vietroute.business.report.repo;
 
+import static vn.vietroute.common.base.BaseRepository.column;
 import static vn.vietroute.common.base.BaseRepository.decimalValue;
 import static vn.vietroute.common.base.BaseRepository.instantValue;
 import static vn.vietroute.common.base.BaseRepository.longValue;
@@ -43,7 +44,7 @@ public interface ReportRepo extends Repository<Carrier, Long> {
     @Query(
         value = "SELECT owner.id, owner.code, owner.name, owner.active " +
             FILTER +
-            "ORDER BY owner.name, owner.id LIMIT :pageSize OFFSET :offset ",
+            "ORDER BY owner.name, owner.id OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<CarrierLookupProjection> carrierRows(
@@ -77,7 +78,7 @@ public interface ReportRepo extends Repository<Carrier, Long> {
 
     @Query(
         value = """
-        WITH selected AS MATERIALIZED (
+        WITH selected AS (
             SELECT t.id, t.carrier_id, t.scope_id, t.status
             FROM {h-schema}carrier_trips t
             JOIN {h-schema}carriers owner ON owner.id = t.carrier_id AND owner.scope_id = t.scope_id
@@ -86,30 +87,30 @@ public interface ReportRepo extends Repository<Carrier, Long> {
             UserRoleRepo.VISIBLE +
             """
                 AND t.departure_at >= :fromAt AND t.departure_at < :toAt
-                AND (CAST(:carrierId AS BIGINT) IS NULL OR owner.id = :carrierId)
+                AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR owner.id = :carrierId)
             ), trip_totals AS (
-            SELECT COUNT(*) AS trip_count
-            , COUNT(*) FILTER (WHERE status = 'DRAFT') AS trip_DRAFT,
-                COUNT(*) FILTER (WHERE status = 'OPEN') AS trip_OPEN,
-                COUNT(*) FILTER (WHERE status = 'IN_PROGRESS') AS trip_IN_PROGRESS,
-                COUNT(*) FILTER (WHERE status = 'COMPLETED') AS trip_COMPLETED,
-                COUNT(*) FILTER (WHERE status = 'CANCELLED') AS trip_CANCELLED
+            SELECT COUNT(*) AS trip_count,
+                COALESCE(SUM(CASE WHEN status = 'DRAFT' THEN 1 ELSE 0 END), 0) AS trip_draft,
+                COALESCE(SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END), 0) AS trip_open,
+                COALESCE(SUM(CASE WHEN status = 'IN_PROGRESS' THEN 1 ELSE 0 END), 0) AS trip_in_progress,
+                COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS trip_completed,
+                COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END), 0) AS trip_cancelled
             FROM selected
             ), booking_totals AS (
-            SELECT COUNT(*) AS booking_count
-            , COUNT(*) FILTER (WHERE b.status = 'PENDING') AS booking_PENDING,
-                COUNT(*) FILTER (WHERE b.status = 'CONFIRMED') AS booking_CONFIRMED,
-                COUNT(*) FILTER (WHERE b.status = 'REJECTED') AS booking_REJECTED,
-                COUNT(*) FILTER (WHERE b.status = 'CANCELLED') AS booking_CANCELLED,
-                COUNT(*) FILTER (WHERE b.status = 'COMPLETED') AS booking_COMPLETED
-            , COALESCE(SUM(b.seats)
-                    FILTER (WHERE b.status IN ('CONFIRMED', 'COMPLETED')), 0) AS confirmed_seats
-            , COALESCE(SUM(b.total_price)
-                    FILTER (WHERE b.status IN ('CONFIRMED', 'COMPLETED')), 0) AS confirmed_value
-            , COALESCE(SUM(b.paid_amount), 0) AS paid_amount
-            , COALESCE(SUM(b.refunded_amount), 0) AS refunded_amount
-            , COALESCE(SUM(b.paid_amount - b.refunded_amount)
-                    FILTER (WHERE b.status = 'CANCELLED'), 0) AS refund_outstanding
+            SELECT COUNT(*) AS booking_count,
+                COALESCE(SUM(CASE WHEN b.status = 'PENDING' THEN 1 ELSE 0 END), 0) AS booking_pending,
+                COALESCE(SUM(CASE WHEN b.status = 'CONFIRMED' THEN 1 ELSE 0 END), 0) AS booking_confirmed,
+                COALESCE(SUM(CASE WHEN b.status = 'REJECTED' THEN 1 ELSE 0 END), 0) AS booking_rejected,
+                COALESCE(SUM(CASE WHEN b.status = 'CANCELLED' THEN 1 ELSE 0 END), 0) AS booking_cancelled,
+                COALESCE(SUM(CASE WHEN b.status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS booking_completed,
+                COALESCE(SUM(CASE WHEN b.status IN ('CONFIRMED', 'COMPLETED') THEN b.seats ELSE 0 END), 0)
+                    AS confirmed_seats,
+                COALESCE(SUM(CASE WHEN b.status IN ('CONFIRMED', 'COMPLETED') THEN b.total_price ELSE 0 END), 0)
+                    AS confirmed_value,
+                COALESCE(SUM(b.paid_amount), 0) AS paid_amount,
+                COALESCE(SUM(b.refunded_amount), 0) AS refunded_amount,
+                COALESCE(SUM(CASE WHEN b.status = 'CANCELLED' THEN b.paid_amount - b.refunded_amount ELSE 0 END), 0)
+                    AS refund_outstanding
             FROM {h-schema}bookings b
             JOIN selected t ON t.id = b.trip_id AND t.carrier_id = b.carrier_id
                 AND t.scope_id = b.scope_id
@@ -147,33 +148,33 @@ public interface ReportRepo extends Repository<Carrier, Long> {
             trips.add(
                 new ReportStatusResponse(
                     status.name(),
-                    longValue(row.get("trip_" + status.name().toLowerCase(Locale.ROOT)))
+                    longValue(column(row, "trip_" + status.name().toLowerCase(Locale.ROOT)))
                 )
             );
         for (BookingStatus status : BookingStatus.values())
             bookings.add(
                 new ReportStatusResponse(
                     status.name(),
-                    longValue(row.get("booking_" + status.name().toLowerCase(Locale.ROOT)))
+                    longValue(column(row, "booking_" + status.name().toLowerCase(Locale.ROOT)))
                 )
             );
-        BigDecimal paid = decimalValue(row.get("paid_amount"));
-        BigDecimal refunded = decimalValue(row.get("refunded_amount"));
+        BigDecimal paid = decimalValue(column(row, "paid_amount"));
+        BigDecimal refunded = decimalValue(column(row, "refunded_amount"));
         return new ReportSummaryResponse(
             body.getFromDate(),
             body.getToDate(),
             body.getCarrierId(),
-            instantValue(row.get("as_of")),
-            longValue(row.get("trip_count")),
+            instantValue(column(row, "as_of")),
+            longValue(column(row, "trip_count")),
             List.copyOf(trips),
-            longValue(row.get("booking_count")),
+            longValue(column(row, "booking_count")),
             List.copyOf(bookings),
-            longValue(row.get("confirmed_seats")),
-            decimalValue(row.get("confirmed_value")),
+            longValue(column(row, "confirmed_seats")),
+            decimalValue(column(row, "confirmed_value")),
             paid,
             refunded,
             paid.subtract(refunded),
-            decimalValue(row.get("refund_outstanding"))
+            decimalValue(column(row, "refund_outstanding"))
         );
     }
 }

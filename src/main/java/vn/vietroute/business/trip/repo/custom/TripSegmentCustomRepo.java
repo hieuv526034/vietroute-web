@@ -1,6 +1,5 @@
 package vn.vietroute.business.trip.repo.custom;
 
-import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -39,7 +38,7 @@ public class TripSegmentCustomRepo {
             seats.add(row.getSeatsToRelease());
             changes.add(row.getVersionChanges());
         }
-        List<TripSegmentProjection> locked = queries.releaseRows(tripId, orders.toArray(Integer[]::new));
+        List<TripSegmentProjection> locked = queries.releaseRows(tripId, orders);
         BusinessRules.require(locked.size() == orders.size(), ErrorCode.BOOKING_INVALID);
         for (int index = 0; index < locked.size(); index++) {
             TripSegmentProjection row = locked.get(index);
@@ -110,33 +109,32 @@ public class TripSegmentCustomRepo {
         List<Long> seats,
         List<Long> changes
     ) throws SQLException {
-        Array orderArray = connection.createArrayOf("integer", orders.toArray(Integer[]::new));
-        Array seatArray = connection.createArrayOf("bigint", seats.toArray(Long[]::new));
-        Array changeArray = connection.createArrayOf("bigint", changes.toArray(Long[]::new));
-        try {
-            // Version vẫn tăng bằng số đơn chạm đoạn như vòng lặp cũ; chỉ giảm lượt JDBC, không đổi audit lịch sử.
-            try (
-                PreparedStatement query = connection.prepareStatement(
-                    """
-                    UPDATE trip_segments s
-                    SET reserved_seats = s.reserved_seats - needed.seats, version = s.version + needed.changes,
-                        updated_by = ?, updated_at = CURRENT_TIMESTAMP
-                    FROM UNNEST(?::INTEGER [], ?::BIGINT [], ?::BIGINT []) needed(segment_order, seats, changes)
-                    WHERE s.trip_id = ? AND s.segment_order = needed.segment_order
-                    """
-                )
-            ) {
-                query.setLong(1, actor);
-                query.setArray(2, orderArray);
-                query.setArray(3, seatArray);
-                query.setArray(4, changeArray);
-                query.setLong(5, tripId);
-                BusinessRules.require(query.executeUpdate() == orders.size(), ErrorCode.BOOKING_INVALID);
+        try (
+            PreparedStatement query = connection.prepareStatement(
+                """
+                UPDATE trip_segments
+                SET reserved_seats = reserved_seats - ?, version = version + ?,
+                    updated_by = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE trip_id = ? AND segment_order = ?
+                """
+            )
+        ) {
+            for (int index = 0; index < orders.size(); index++) {
+                query.setLong(1, seats.get(index));
+                query.setLong(2, changes.get(index));
+                query.setLong(3, actor);
+                query.setLong(4, tripId);
+                query.setInt(5, orders.get(index));
+                query.addBatch();
             }
-        } finally {
-            orderArray.free();
-            seatArray.free();
-            changeArray.free();
+            int[] updated = query.executeBatch();
+            BusinessRules.require(updated.length == orders.size(), ErrorCode.BOOKING_INVALID);
+            for (int count : updated) {
+                BusinessRules.require(
+                    count == 1 || count == PreparedStatement.SUCCESS_NO_INFO,
+                    ErrorCode.BOOKING_INVALID
+                );
+            }
         }
     }
 }

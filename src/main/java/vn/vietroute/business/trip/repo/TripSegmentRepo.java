@@ -1,5 +1,6 @@
 package vn.vietroute.business.trip.repo;
 
+import java.util.Arrays;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -64,13 +65,14 @@ public interface TripSegmentRepo extends Repository<TripSegment, Long> {
 
     @Query(
         value = """
-        SELECT part.segment_order AS "segmentOrder", SUM(b.seats) AS "seatsToRelease", COUNT(*) AS "versionChanges"
+        SELECT s.segment_order AS "segmentOrder", SUM(b.seats) AS "seatsToRelease", COUNT(*) AS "versionChanges"
         FROM {h-schema}bookings b
-        CROSS JOIN LATERAL GENERATE_SERIES(b.pickup_order, b.dropoff_order - 1) part(segment_order)
+        JOIN {h-schema}trip_segments s ON s.trip_id = b.trip_id
+            AND s.segment_order >= b.pickup_order AND s.segment_order < b.dropoff_order
         WHERE b.trip_id = :tripId
             AND b.status = 'CONFIRMED'
-        GROUP BY part.segment_order
-        ORDER BY part.segment_order
+        GROUP BY s.segment_order
+        ORDER BY s.segment_order
         """,
         nativeQuery = true
     )
@@ -82,13 +84,18 @@ public interface TripSegmentRepo extends Repository<TripSegment, Long> {
         SELECT segment_order AS "segmentOrder", reserved_seats AS "reservedSeats"
         FROM {h-schema}trip_segments
         WHERE trip_id = :tripId
-            AND segment_order = ANY(:orderArray)
+            AND segment_order IN (:orderArray)
         ORDER BY segment_order
         FOR UPDATE
         """,
         nativeQuery = true
     )
-    List<TripSegmentProjection> releaseRows(long tripId, @Param("orderArray") Integer[] orders);
+    List<TripSegmentProjection> releaseRows(long tripId, @Param("orderArray") List<Integer> orders);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    default List<TripSegmentProjection> releaseRows(long tripId, Integer[] orders) {
+        return releaseRows(tripId, Arrays.asList(orders));
+    }
 
     @Query(
         value = """

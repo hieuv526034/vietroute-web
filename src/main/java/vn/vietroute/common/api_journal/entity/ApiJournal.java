@@ -93,15 +93,15 @@ public class ApiJournal {
 
     // Query đã qua whitelist; loại bỏ field nhạy cảm.
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "query_json", columnDefinition = "jsonb", nullable = false)
+    @Column(name = "query_json", nullable = false)
     private Map<String, String> queryJson;
 
     // Snapshot request đã lọc, không phải body thô.
-    @Column(name = "request_body", columnDefinition = "text", nullable = false)
+    @Column(name = "request_body", nullable = false)
     private String requestBody;
 
     // Snapshot response đã lọc, không phải body thô.
-    @Column(name = "response_body", columnDefinition = "text", nullable = false)
+    @Column(name = "response_body", nullable = false)
     private String responseBody;
 
     // Loại nội dung snapshot để hiển thị/export.

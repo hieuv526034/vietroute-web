@@ -91,8 +91,12 @@ public interface RoleRepo extends JpaRepository<Role, String> {
     @Query(
         value = """
         INSERT INTO {h-schema}auth_role_functions(role_code, function_code, created_by, updated_by)
-        VALUES (:role, :function, :actor, :actor)
-            ON CONFLICT DO NOTHING
+        SELECT :role, :function, :actor, :actor
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM {h-schema}auth_role_functions existing
+            WHERE existing.role_code = :role AND existing.function_code = :function
+        )
         """,
         nativeQuery = true
     )

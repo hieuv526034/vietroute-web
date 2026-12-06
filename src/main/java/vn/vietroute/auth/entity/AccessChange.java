@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
@@ -17,7 +18,17 @@ import org.hibernate.type.SqlTypes;
 
 /** Model đầy đủ cột bảng auth_access_changes; chỉ DTO mới được nhận/trả ở API. */
 @Entity
-@Table(name = "auth_access_changes")
+@Table(
+    name = "auth_access_changes",
+    indexes = {
+        @Index(name = "idx_access_changes_actor", columnList = "actor_id, created_at"),
+        @Index(name = "idx_access_changes_created_by", columnList = "created_by"),
+        @Index(name = "idx_access_changes_target", columnList = "target_kind, target_key, created_at"),
+        @Index(name = "idx_access_changes_time", columnList = "created_at, id"),
+        @Index(name = "idx_access_changes_trace", columnList = "trace_id"),
+        @Index(name = "idx_access_changes_updated_by", columnList = "updated_by"),
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -51,12 +62,12 @@ public class AccessChange {
 
     // Trạng thái trước thay đổi, chỉ giữ field được phép.
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "before_state", columnDefinition = "jsonb")
+    @Column(name = "before_state")
     private JsonNode beforeState;
 
     // Trạng thái sau thay đổi, chỉ giữ field được phép.
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "after_state", columnDefinition = "jsonb")
+    @Column(name = "after_state")
     private JsonNode afterState;
 
     // Phiên bản khóa lạc quan; từ chối cập nhật từ dữ liệu đã cũ.

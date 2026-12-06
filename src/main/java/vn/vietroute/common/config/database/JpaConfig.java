@@ -19,6 +19,7 @@ import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import vn.vietroute.common.jdbc.JdbcSchema;
+import vn.vietroute.common.jdbc.dialect.OracleJdbcDialect;
 
 /** Spring MVC thuần: JPA CRUD và JDBC batch/SQL dùng cùng connection và ranh giới commit/rollback. */
 @Configuration
@@ -69,6 +70,13 @@ public class JpaConfig {
         settings.getDialect().requireApplicationSupport();
         properties.setProperty("hibernate.dialect", settings.getDialect().hibernateDialectClassName());
         properties.setProperty("hibernate.default_schema", schema.name());
+        if (settings.getDialect().isOracle()) {
+            properties.setProperty("jakarta.persistence.database-product-name", "Oracle");
+            properties.setProperty("jakarta.persistence.database-major-version", "23");
+            properties.setProperty("jakarta.persistence.database-minor-version", "26");
+            properties.setProperty("hibernate.type.preferred_boolean_jdbc_type", "BOOLEAN");
+            properties.put("hibernate.session_factory.statement_inspector", OracleJdbcDialect.statementInspector());
+        }
         properties.setProperty("hibernate.hbm2ddl.auto", "none");
         properties.setProperty("jakarta.persistence.schema-generation.database.action", "none");
         properties.setProperty("hibernate.boot.allow_jdbc_metadata_access", "false");

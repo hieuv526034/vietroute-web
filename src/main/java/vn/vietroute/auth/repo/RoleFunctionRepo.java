@@ -31,29 +31,37 @@ public interface RoleFunctionRepo extends JpaRepository<RoleFunction, Long> {
     )
     Set<String> targets(@Param("role") String role);
 
-    @Transactional(readOnly = true)
     @Query(
-        value = "SELECT EXISTS ( SELECT 1 FROM {h-schema}auth_role_functions WHERE function_code = :code ) ",
+        value = "SELECT CASE WHEN EXISTS ( SELECT 1 FROM {h-schema}auth_role_functions WHERE function_code = :code ) THEN 1 ELSE 0 END ",
         nativeQuery = true
     )
-    boolean usesFunction(@Param("code") String code);
+    int usesFunctionFlag(@Param("code") String code);
+
+    @Transactional(readOnly = true)
+    default boolean usesFunction(String code) {
+        return usesFunctionFlag(code) > 0;
+    }
 
     /**
      * Role inactive vẫn giữ trần ủy quyền; không thêm điều kiện active làm mất bảo vệ này.
      */
-    @Transactional(readOnly = true)
     @Query(
         value = """
-        SELECT EXISTS (
+        SELECT CASE WHEN EXISTS (
             SELECT 1
             FROM {h-schema}auth_role_functions rf
             JOIN {h-schema}auth_roles r ON r.code = rf.role_code
             WHERE rf.function_code = :code AND r.all_scopes
-        )
+        ) THEN 1 ELSE 0 END
         """,
         nativeQuery = true
     )
-    boolean hasAllScopesRole(@Param("code") String code);
+    int hasAllScopesRoleFlag(@Param("code") String code);
+
+    @Transactional(readOnly = true)
+    default boolean hasAllScopesRole(String code) {
+        return hasAllScopesRoleFlag(code) > 0;
+    }
 
     @Query(
         value = "SELECT DISTINCT target FROM {h-schema}auth_function_resources WHERE function_code IN (:codes) ",

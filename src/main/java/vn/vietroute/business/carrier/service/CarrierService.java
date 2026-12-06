@@ -60,7 +60,7 @@ public class CarrierService {
             ErrorCode.ACCESS_CAPACITY_REACHED,
             settings.getScopeCapacity()
         );
-        long scope = mappings.nextScopeId(schema.quoted() + ".carrier_scope_ids");
+        long scope = mappings.nextScopeId();
         long id = carriers.insertCarrier(scope, body, actor.id());
         Carrier value = carriers.carrier(id, false);
         changes.append(

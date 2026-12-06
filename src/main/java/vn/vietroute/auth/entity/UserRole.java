@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
@@ -14,7 +15,14 @@ import lombok.Setter;
 
 /** Model đầy đủ cột bảng auth_user_roles; chỉ DTO mới được nhận/trả ở API. */
 @Entity
-@Table(name = "auth_user_roles")
+@Table(
+    name = "auth_user_roles",
+    indexes = {
+        @Index(name = "auth_user_roles_pkey", columnList = "user_id, role_code, scope_id", unique = true),
+        @Index(name = "idx_user_roles_role", columnList = "role_code, user_id"),
+        @Index(name = "idx_user_roles_scope", columnList = "scope_id, user_id, role_code"),
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor

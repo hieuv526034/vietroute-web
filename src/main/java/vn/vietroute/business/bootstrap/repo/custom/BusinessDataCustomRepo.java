@@ -1,6 +1,7 @@
 package vn.vietroute.business.bootstrap.repo.custom;
 
 import static vn.vietroute.common.base.BaseRepository.booleanValue;
+import static vn.vietroute.common.base.BaseRepository.isOracle;
 import static vn.vietroute.common.base.BaseRepository.longValue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -59,7 +60,9 @@ public class BusinessDataCustomRepo {
         if (longValue(row.get("scope_count")) > settings.getScopeCapacity()) {
             throw new BusinessException(ErrorCode.ACCESS_CAPACITY_REACHED, settings.getScopeCapacity());
         }
-        return seedRows(connection, actor, data);
+        return isOracle(connection)
+            ? new BusinessDataOracleFoundationSeed().seedRows(connection, actor, data)
+            : seedRows(connection, actor, data);
     }
 
     /**
@@ -217,6 +220,10 @@ public class BusinessDataCustomRepo {
      * Caller giữ khóa seed/transaction. ON CONFLICT giữ tuyến và điểm dừng đã được người quản trị sửa.
      */
     public void seedRoutes(Connection connection) throws SQLException {
+        if (isOracle(connection)) {
+            new BusinessDataOracleFoundationSeed().seedRoutes(connection);
+            return;
+        }
         try (
             PreparedStatement query = connection.prepareStatement(
                 """
@@ -262,6 +269,10 @@ public class BusinessDataCustomRepo {
      * Không sửa chuyến/đơn, khôi phục grant, dịch ngày hoặc trả lại dữ liệu người quản trị đã thay.
      */
     public void seedOperations(Connection connection) throws SQLException {
+        if (isOracle(connection)) {
+            new BusinessDataOracleOperationsSeed().seedOperations(connection, load("bootstrap/operations.json"));
+            return;
+        }
         JsonNode data = load("bootstrap/operations.json");
         String routes = data.path("routes").toString();
         execute(

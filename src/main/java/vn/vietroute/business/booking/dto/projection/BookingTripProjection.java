@@ -1,7 +1,5 @@
 package vn.vietroute.business.booking.dto.projection;
 
-import java.time.Instant;
-
 /** Chuyến dùng trong booking và picker; query chọn đúng cột cho từng luồng. */
 public interface BookingTripProjection {
     long getId();
@@ -14,7 +12,7 @@ public interface BookingTripProjection {
 
     String getNameEn();
 
-    Instant getDepartureAt();
+    Object getDepartureAt();
 
     long getCarrierId();
 
@@ -22,5 +20,5 @@ public interface BookingTripProjection {
 
     String getStatus();
 
-    boolean getAccepting();
+    Object getAccepting();
 }

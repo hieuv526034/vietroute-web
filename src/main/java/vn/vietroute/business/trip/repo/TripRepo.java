@@ -36,6 +36,7 @@ import vn.vietroute.business.trip.dto.response.TripStopResponse;
 import vn.vietroute.business.trip.dto.search.TripChoiceSearch;
 import vn.vietroute.business.trip.dto.search.TripSearch;
 import vn.vietroute.business.trip.entity.Trip;
+import vn.vietroute.common.base.BaseRepository;
 import vn.vietroute.common.base.PageResponse;
 import vn.vietroute.common.constant.ApplicationConstants.Business;
 import vn.vietroute.common.constant.ApplicationConstants.Routes;
@@ -57,13 +58,13 @@ public interface TripRepo extends Repository<Trip, Long> {
         t.id, t.carrier_id, t.scope_id, owner.name AS carrier_name, owner.phone AS carrier_phone, t.route_id,
         t.code, t.name_vi, t.name_en, t.vehicle_id, t.plate_number, t.vehicle_type_id, t.vehicle_type_name_vi,
         t.vehicle_type_name_en, t.driver_id, t.driver_user_id, t.driver_name, t.driver_phone, t.departure_at,
-        t.end_at, t.capacity, t.status, t.daily_service, t.service_source_id, t.operation_note, t.version, (
+        t.end_at, t.capacity, t.status, t.daily_service, t.service_source_id, t.operation_note, t.version, CASE WHEN
         """ +
         UserRoleRepo.UPDATE_VISIBLE +
-        ") AS can_update ";
+        " THEN 1 ELSE 0 END AS can_update ";
 
     String ASSIGNED = """
-        AND (CAST(:driverUserId AS BIGINT) IS NULL OR (t.status <> 'DRAFT'
+        AND (CAST(:driverUserId AS NUMERIC(19, 0)) IS NULL OR (t.status <> 'DRAFT'
                 AND t.driver_user_id = :driverUserId
                 AND EXISTS (
                 SELECT 1
@@ -75,7 +76,7 @@ public interface TripRepo extends Repository<Trip, Long> {
                 AND EXISTS (
                 SELECT 1
                 FROM (
-                    SELECT scope_id, user_id, BOOL_AND(active) AS active, MAX(version) AS version
+                    SELECT scope_id, user_id, MIN(CASE WHEN active THEN 1 ELSE 0 END) AS active_flag, MAX(version) AS version
                     FROM {h-schema}auth_user_roles
                     WHERE scope_id > 0
                     GROUP BY scope_id, user_id
@@ -88,7 +89,7 @@ public interface TripRepo extends Repository<Trip, Long> {
                     AND dr.user_id = dm.user_id
                 JOIN {h-schema}auth_user_roles du ON du.user_id = dr.user_id AND du.role_code = dr.role_code
                 JOIN {h-schema}auth_roles role ON role.code = du.role_code AND role.active AND NOT role.deleted
-                WHERE dm.scope_id = t.scope_id AND dm.user_id = t.driver_user_id AND dm.active
+                WHERE dm.scope_id = t.scope_id AND dm.user_id = t.driver_user_id AND dm.active_flag = 1
     )))
     """;
 
@@ -97,11 +98,10 @@ public interface TripRepo extends Repository<Trip, Long> {
         "WHERE " +
         UserRoleRepo.VISIBLE +
         """
-        AND (CAST(:carrierId AS BIGINT) IS NULL OR owner.id = :carrierId)
-        AND (CAST(:status AS TEXT) IS NULL OR t.status = :status)
-        AND (CAST(:fromAt AS TIMESTAMPTZ) IS NULL OR (t.departure_at >= :fromAt AND t.departure_at < :toAt))
-        AND STRPOS(LOWER(CONCAT_WS(' ', t.code, t.name_vi, t.name_en, t.plate_number, owner.name)),
-        :keyword) > 0
+        AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR owner.id = :carrierId)
+        AND (CAST(:status AS VARCHAR(20)) IS NULL OR t.status = :status)
+        AND (CAST(:fromAt AS TIMESTAMP WITH TIME ZONE) IS NULL OR (t.departure_at >= :fromAt AND t.departure_at < :toAt))
+        AND LOWER(COALESCE(t.code, '') || ' ' || COALESCE(t.name_vi, '') || ' ' || COALESCE(t.name_en, '') || ' ' || COALESCE(t.plate_number, '') || ' ' || COALESCE(owner.name, '')) LIKE :keyword ESCAPE '!'
         """ +
         ASSIGNED;
 
@@ -122,7 +122,7 @@ public interface TripRepo extends Repository<Trip, Long> {
         value = "SELECT " +
             COLUMNS +
             FILTER +
-            "ORDER BY t.departure_at DESC, t.id DESC LIMIT :pageSize OFFSET :offset ",
+            "ORDER BY t.departure_at DESC, t.id DESC OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<Map<String, Object>> pageRows(
@@ -156,7 +156,8 @@ public interface TripRepo extends Repository<Trip, Long> {
         Instant from = body.getDate() == null ? null : body.getDate().atStartOfDay(zone).toInstant();
         Instant to = body.getDate() == null ? null : body.getDate().plusDays(1).atStartOfDay(zone).toInstant();
         String status = body.getStatus() == null ? null : body.getStatus().name();
-        String keyword = body.getQuery() == null ? "" : body.getQuery().strip().toLowerCase(Locale.ROOT);
+        String text = body.getQuery() == null ? "" : body.getQuery().strip().toLowerCase(Locale.ROOT);
+        String keyword = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         long total = countRows(
             actor.id(),
             actor.tokenVersion(),
@@ -269,7 +270,7 @@ public interface TripRepo extends Repository<Trip, Long> {
             FROM {h-schema}trip_events
             WHERE trip_id = :tripId
             ORDER BY id DESC
-            LIMIT 100
+            FETCH FIRST 100 ROWS ONLY
         ) e
         ORDER BY id
         """,
@@ -282,8 +283,8 @@ public interface TripRepo extends Repository<Trip, Long> {
             row.getId(),
             row.getEventType(),
             row.getStopOrder(),
-            row.getNote(),
-            row.getCreatedAt()
+            row.getNote() == null ? "" : row.getNote(),
+            BaseRepository.instantValue(row.getCreatedAt())
         );
     }
 
@@ -300,7 +301,7 @@ public interface TripRepo extends Repository<Trip, Long> {
             s.arrival_offset_minutes AS "arrivalOffsetMinutes",
             s.departure_offset_minutes AS "departureOffsetMinutes", s.cumulative_fare AS "cumulativeFare",
             s.pickup_allowed AS "pickupAllowed", s.dropoff_allowed AS "dropoffAllowed",
-            l.active AND w.active AND p.active AS "usable"
+            CASE WHEN l.active AND w.active AND p.active THEN 1 ELSE 0 END AS "usable"
         FROM {h-schema}carrier_route_stops s
         JOIN {h-schema}category l ON l.type= 'VALUE' AND l.ref_type= 'LOCATION' AND l.id = s.location_id
         JOIN {h-schema}category w ON w.type= 'VALUE' AND w.ref_type= 'WARD' AND w.id=l.parent_id
@@ -328,7 +329,7 @@ public interface TripRepo extends Repository<Trip, Long> {
             row.getCumulativeFare(),
             row.getPickupAllowed(),
             row.getDropoffAllowed(),
-            row.getUsable()
+            BaseRepository.booleanValue(row.getUsable())
         );
     }
 
@@ -338,6 +339,7 @@ public interface TripRepo extends Repository<Trip, Long> {
         return rows;
     }
 
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(
         value = """
         INSERT INTO {h-schema}carrier_trips(carrier_id, scope_id, route_id, vehicle_id, driver_id, driver_user_id,
@@ -346,11 +348,10 @@ public interface TripRepo extends Repository<Trip, Long> {
         VALUES (:carrierId, :scopeId, :templateId, :vehicleId, :driverId, :driverUserId, :code, :nameVi, :nameEn,
                 :plate, :typeId, :typeVi, :typeEn, :driverName, :driverPhone, :departureAt, :endAt, :capacity, :actor,
                 :actor)
-        RETURNING id
         """,
         nativeQuery = true
     )
-    long insertRow(
+    int insertRow(
         long carrierId,
         long scopeId,
         long templateId,
@@ -372,9 +373,15 @@ public interface TripRepo extends Repository<Trip, Long> {
         long actor
     );
 
+    @Query(
+        value = "SELECT id FROM {h-schema}carrier_trips WHERE carrier_id = :carrierId AND code = :code ",
+        nativeQuery = true
+    )
+    long tripIdByCode(long carrierId, String code);
+
     @Transactional(propagation = Propagation.MANDATORY)
     default long insert(TripRequest body, Template template, Assets assets, Instant end, long actor) {
-        return insertRow(
+        insertRow(
             template.getCarrierId(),
             template.getScopeId(),
             template.getId(),
@@ -395,12 +402,12 @@ public interface TripRepo extends Repository<Trip, Long> {
             body.getCapacity(),
             actor
         );
+        return tripIdByCode(template.getCarrierId(), body.getCode());
     }
 
     @Query(
         value = """
-        SELECT l.active
-            AND w.active AND p.active
+        SELECT CASE WHEN l.active AND w.active AND p.active THEN 1 ELSE 0 END
         FROM {h-schema}trip_stops s
         JOIN {h-schema}category l ON l.type= 'VALUE' AND l.ref_type= 'LOCATION' AND l.id = s.location_id
         JOIN {h-schema}category w ON w.type= 'VALUE' AND w.ref_type= 'WARD' AND w.id=l.parent_id
@@ -411,11 +418,16 @@ public interface TripRepo extends Repository<Trip, Long> {
         """,
         nativeQuery = true
     )
-    List<Boolean> activeStops(long id);
+    List<Integer> activeStops(long id);
 
     @Transactional(propagation = Propagation.MANDATORY)
     default void requireStopsActive(long id) {
-        BusinessRules.require(activeStops(id).stream().allMatch(Boolean.TRUE::equals), ErrorCode.TRIP_STATE_CONFLICT);
+        BusinessRules.require(
+            activeStops(id)
+                .stream()
+                .allMatch(v -> v != null && v > 0),
+            ErrorCode.TRIP_STATE_CONFLICT
+        );
     }
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
@@ -623,7 +635,7 @@ public interface TripRepo extends Repository<Trip, Long> {
             name_en AS "nameEn", active
         FROM {h-schema}carrier_routes
         WHERE id = :routeId
-            AND (CAST(:carrierId AS BIGINT) IS NULL OR carrier_id = :carrierId)
+            AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR carrier_id = :carrierId)
         """,
         nativeQuery = true
     )
@@ -635,7 +647,7 @@ public interface TripRepo extends Repository<Trip, Long> {
             name_en AS "nameEn", active
         FROM {h-schema}carrier_routes
         WHERE id = :routeId
-            AND (CAST(:carrierId AS BIGINT) IS NULL OR carrier_id = :carrierId)
+            AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR carrier_id = :carrierId)
         FOR SHARE
         """,
         nativeQuery = true
@@ -711,18 +723,18 @@ public interface TripRepo extends Repository<Trip, Long> {
 
     @Query(
         value = """
-        SELECT EXISTS (
+        SELECT CASE WHEN EXISTS (
             SELECT 1
             FROM {h-schema}carrier_trips
             WHERE id <> :exceptId
                 AND status IN ('OPEN', 'IN_PROGRESS')
                 AND (vehicle_id = :vehicleId OR driver_id = :driverId OR driver_user_id = :driverUserId)
                 AND ((departure_at < :rangeEnd AND end_at > :rangeStart) OR (:starting AND status = 'IN_PROGRESS'))
-        )
+        ) THEN 1 ELSE 0 END
         """,
         nativeQuery = true
     )
-    boolean scheduleConflict(
+    int scheduleConflictFlag(
         long exceptId,
         long vehicleId,
         long driverId,
@@ -731,6 +743,18 @@ public interface TripRepo extends Repository<Trip, Long> {
         Instant rangeStart,
         boolean starting
     );
+
+    default boolean scheduleConflict(
+        long exceptId,
+        long vehicleId,
+        long driverId,
+        long driverUserId,
+        Instant rangeEnd,
+        Instant rangeStart,
+        boolean starting
+    ) {
+        return scheduleConflictFlag(exceptId, vehicleId, driverId, driverUserId, rangeEnd, rangeStart, starting) > 0;
+    }
 
     @Transactional(propagation = Propagation.MANDATORY)
     default void requireAvailable(long exceptId, Assets assets, Instant start, Instant end, boolean starting) {
@@ -753,17 +777,17 @@ public interface TripRepo extends Repository<Trip, Long> {
         UserRoleRepo.VISIBLE +
         """
         AND owner.active
-        AND (CAST(:carrierId AS BIGINT) IS NULL OR owner.id = :carrierId)
-        AND STRPOS(LOWER(CONCAT_WS(' ', owner.code, owner.name)), :keyword) > 0
+        AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR owner.id = :carrierId)
+        AND LOWER(COALESCE(owner.code, '') || ' ' || COALESCE(owner.name, '')) LIKE :keyword ESCAPE '!'
         """;
 
     @Query(value = "SELECT COUNT(*) " + CHOICE_CARRIER, nativeQuery = true)
     long choiceCarrierCount(long viewerId, long viewerVersion, String viewTarget, Long carrierId, String keyword);
 
     @Query(
-        value = "SELECT owner.id, owner.code, owner.name, NULL::INTEGER AS \"capacity\" " +
+        value = "SELECT owner.id, owner.code, owner.name, CAST(NULL AS NUMERIC(10, 0)) AS \"capacity\" " +
             CHOICE_CARRIER +
-            "ORDER BY owner.id LIMIT :pageSize OFFSET :offset ",
+            "ORDER BY owner.id OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<TripChoiceProjection> choiceCarrierRows(
@@ -785,8 +809,8 @@ public interface TripRepo extends Repository<Trip, Long> {
         UserRoleRepo.VISIBLE +
         """
         AND owner.active AND item.active
-        AND (CAST(:carrierId AS BIGINT) IS NULL OR owner.id = :carrierId)
-        AND STRPOS(LOWER(CONCAT_WS(' ', item.code, CONCAT_WS(' / ', item.name_vi, item.name_en))), :keyword) > 0
+        AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR owner.id = :carrierId)
+        AND LOWER(COALESCE(item.code, '') || ' ' || COALESCE(item.name_vi, '') || ' / ' || COALESCE(item.name_en, '')) LIKE :keyword ESCAPE '!'
         """;
 
     @Query(value = "SELECT COUNT(*) " + CHOICE_ROUTE, nativeQuery = true)
@@ -794,11 +818,11 @@ public interface TripRepo extends Repository<Trip, Long> {
 
     @Query(
         value = """
-        SELECT item.id, item.code, CONCAT_WS(' / ', item.name_vi, item.name_en) AS "name",
-            NULL::INTEGER AS "capacity"
+        SELECT item.id, item.code, COALESCE(item.name_vi, '') || ' / ' || COALESCE(item.name_en, '') AS "name",
+            CAST(NULL AS NUMERIC(10, 0)) AS "capacity"
         """ +
             CHOICE_ROUTE +
-            "ORDER BY item.id LIMIT :pageSize OFFSET :offset ",
+            "ORDER BY item.id OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<TripChoiceProjection> choiceRouteRows(
@@ -821,8 +845,8 @@ public interface TripRepo extends Repository<Trip, Long> {
         UserRoleRepo.VISIBLE +
         """
         AND owner.active AND item.active AND vt.active
-        AND (CAST(:carrierId AS BIGINT) IS NULL OR owner.id = :carrierId)
-        AND STRPOS(LOWER(CONCAT_WS(' ', item.code, item.plate_number)), :keyword) > 0
+        AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR owner.id = :carrierId)
+        AND LOWER(COALESCE(item.code, '') || ' ' || COALESCE(item.plate_number, '')) LIKE :keyword ESCAPE '!'
         """;
 
     @Query(value = "SELECT COUNT(*) " + CHOICE_VEHICLE, nativeQuery = true)
@@ -831,7 +855,7 @@ public interface TripRepo extends Repository<Trip, Long> {
     @Query(
         value = "SELECT item.id, item.code, item.plate_number AS \"name\" , item.capacity " +
             CHOICE_VEHICLE +
-            "ORDER BY item.id LIMIT :pageSize OFFSET :offset ",
+            "ORDER BY item.id OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<TripChoiceProjection> choiceVehicleRows(
@@ -861,7 +885,7 @@ public interface TripRepo extends Repository<Trip, Long> {
             AND EXISTS (
             SELECT 1
             FROM (
-                SELECT scope_id, user_id, BOOL_AND(active) AS active, MAX(version) AS version
+                SELECT scope_id, user_id, MIN(CASE WHEN active THEN 1 ELSE 0 END) AS active_flag, MAX(version) AS version
                 FROM {h-schema}auth_user_roles
                 WHERE scope_id > 0
                 GROUP BY scope_id, user_id
@@ -874,19 +898,19 @@ public interface TripRepo extends Repository<Trip, Long> {
                 AND sr.user_id = sm.user_id
             JOIN {h-schema}auth_user_roles ur ON ur.user_id = sr.user_id AND ur.role_code = sr.role_code
             JOIN {h-schema}auth_roles rr ON rr.code = ur.role_code AND rr.active AND NOT rr.deleted
-            WHERE sm.scope_id = owner.scope_id AND sm.user_id = du.id AND sm.active
+            WHERE sm.scope_id = owner.scope_id AND sm.user_id = du.id AND sm.active_flag = 1
         )
-            AND (CAST(:carrierId AS BIGINT) IS NULL OR owner.id = :carrierId)
-            AND STRPOS(LOWER(CONCAT_WS(' ', item.code, item.name)), :keyword) > 0
+            AND (CAST(:carrierId AS NUMERIC(19, 0)) IS NULL OR owner.id = :carrierId)
+            AND LOWER(COALESCE(item.code, '') || ' ' || COALESCE(item.name, '')) LIKE :keyword ESCAPE '!'
         """;
 
     @Query(value = "SELECT COUNT(*) " + CHOICE_DRIVER, nativeQuery = true)
     long choiceDriverCount(long viewerId, long viewerVersion, String viewTarget, Long carrierId, String keyword);
 
     @Query(
-        value = "SELECT item.id, item.code, item.name, NULL::INTEGER AS \"capacity\" " +
+        value = "SELECT item.id, item.code, item.name, CAST(NULL AS NUMERIC(10, 0)) AS \"capacity\" " +
             CHOICE_DRIVER +
-            "ORDER BY item.id LIMIT :pageSize OFFSET :offset ",
+            "ORDER BY item.id OFFSET :offset ROWS FETCH NEXT :pageSize ROWS ONLY ",
         nativeQuery = true
     )
     List<TripChoiceProjection> choiceDriverRows(
@@ -906,7 +930,8 @@ public interface TripRepo extends Repository<Trip, Long> {
             ErrorCode.INVALID_REQUEST
         );
         UserPrincipal actor = UserPrincipal.current();
-        String keyword = body.getQuery() == null ? "" : body.getQuery().strip().toLowerCase(Locale.ROOT);
+        String text = body.getQuery() == null ? "" : body.getQuery().strip().toLowerCase(Locale.ROOT);
+        String keyword = "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         long viewer = actor.id();
         long version = actor.tokenVersion();
         String target = actor.getTarget();

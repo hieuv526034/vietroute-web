@@ -1,7 +1,6 @@
 package vn.vietroute.business.trip.dto.projection;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 
 /** Snapshot điểm chuyến, giờ UTC và giá cộng dồn; query chỉ đọc cột cần dùng. */
 public interface TripStopProjection {
@@ -23,13 +22,13 @@ public interface TripStopProjection {
 
     BigDecimal getLongitude();
 
-    Instant getScheduledArrivalAt();
+    Object getScheduledArrivalAt();
 
-    Instant getScheduledDepartureAt();
+    Object getScheduledDepartureAt();
 
-    Instant getActualArrivalAt();
+    Object getActualArrivalAt();
 
-    Instant getActualDepartureAt();
+    Object getActualDepartureAt();
 
     BigDecimal getCumulativeFare();
 

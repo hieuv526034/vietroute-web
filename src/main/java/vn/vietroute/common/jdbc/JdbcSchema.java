@@ -27,6 +27,10 @@ public final class JdbcSchema {
         return name;
     }
 
+    public JdbcDialect dialect() {
+        return dialect;
+    }
+
     /** Identifier được adapter validate trước khi quote; dùng cho metadata/migration hiện hành. */
     public String quoted() {
         return "\"" + name + "\"";

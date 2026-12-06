@@ -1,9 +1,12 @@
 package vn.vietroute.business.trip.dto.response;
 
 import static vn.vietroute.common.base.BaseRepository.booleanValue;
+import static vn.vietroute.common.base.BaseRepository.column;
 import static vn.vietroute.common.base.BaseRepository.instantValue;
 import static vn.vietroute.common.base.BaseRepository.intValue;
 import static vn.vietroute.common.base.BaseRepository.longValue;
+import static vn.vietroute.common.base.BaseRepository.nonNullStringValue;
+import static vn.vietroute.common.base.BaseRepository.nullableLongValue;
 import static vn.vietroute.common.base.BaseRepository.stringValue;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -119,33 +122,33 @@ public class TripResponse {
         List<TripEventResponse> events
     ) {
         return new TripResponse(
-            longValue(row.get("id")),
-            longValue(row.get("carrier_id")),
-            longValue(row.get("scope_id")),
-            stringValue(row.get("carrier_name")),
-            stringValue(row.get("carrier_phone")),
-            longValue(row.get("route_id")),
-            stringValue(row.get("code")),
-            stringValue(row.get("name_vi")),
-            stringValue(row.get("name_en")),
-            longValue(row.get("vehicle_id")),
-            stringValue(row.get("plate_number")),
-            longValue(row.get("vehicle_type_id")),
-            stringValue(row.get("vehicle_type_name_vi")),
-            stringValue(row.get("vehicle_type_name_en")),
-            longValue(row.get("driver_id")),
-            longValue(row.get("driver_user_id")),
-            stringValue(row.get("driver_name")),
-            stringValue(row.get("driver_phone")),
-            instantValue(row.get("departure_at")),
-            instantValue(row.get("end_at")),
-            intValue(row.get("capacity")),
-            TripStatus.valueOf(stringValue(row.get("status"))),
-            booleanValue(row.get("daily_service")),
-            row.get("service_source_id") == null ? null : longValue(row.get("service_source_id")),
-            stringValue(row.get("operation_note")),
-            longValue(row.get("version")),
-            booleanValue(row.get("can_update")),
+            longValue(column(row, "id")),
+            longValue(column(row, "carrier_id")),
+            longValue(column(row, "scope_id")),
+            stringValue(column(row, "carrier_name")),
+            stringValue(column(row, "carrier_phone")),
+            longValue(column(row, "route_id")),
+            stringValue(column(row, "code")),
+            stringValue(column(row, "name_vi")),
+            stringValue(column(row, "name_en")),
+            longValue(column(row, "vehicle_id")),
+            stringValue(column(row, "plate_number")),
+            longValue(column(row, "vehicle_type_id")),
+            stringValue(column(row, "vehicle_type_name_vi")),
+            stringValue(column(row, "vehicle_type_name_en")),
+            longValue(column(row, "driver_id")),
+            longValue(column(row, "driver_user_id")),
+            stringValue(column(row, "driver_name")),
+            stringValue(column(row, "driver_phone")),
+            instantValue(column(row, "departure_at")),
+            instantValue(column(row, "end_at")),
+            intValue(column(row, "capacity")),
+            TripStatus.valueOf(stringValue(column(row, "status"))),
+            booleanValue(column(row, "daily_service")),
+            nullableLongValue(column(row, "service_source_id")),
+            nonNullStringValue(column(row, "operation_note")),
+            longValue(column(row, "version")),
+            booleanValue(column(row, "can_update")),
             stops,
             events
         );

@@ -114,6 +114,6 @@ public class User extends BaseEntity {
     // Phiên bản gán quyền theo phạm vi, khóa cập nhật thành viên đồng thời.
     @Builder.Default
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "scope_membership_versions", columnDefinition = "jsonb")
+    @Column(name = "scope_membership_versions")
     private Map<String, Long> scopeMembershipVersions = new LinkedHashMap<>();
 }

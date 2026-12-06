@@ -1,7 +1,6 @@
 package vn.vietroute.business.trip.dto.projection;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 
 /** Projection tìm chuyến/chi tiết công khai, không chứa dữ liệu riêng của tài xế hoặc khách. */
 public interface JourneyProjection {
@@ -29,9 +28,9 @@ public interface JourneyProjection {
 
     String getDropoffNameEn();
 
-    Instant getPickupAt();
+    Object getPickupAt();
 
-    Instant getDropoffAt();
+    Object getDropoffAt();
 
     BigDecimal getUnitPrice();
 
@@ -47,9 +46,9 @@ public interface JourneyProjection {
 
     String getPlateNumber();
 
-    Instant getDepartureAt();
+    Object getDepartureAt();
 
-    Instant getEndAt();
+    Object getEndAt();
 
     String getOperationNote();
 }

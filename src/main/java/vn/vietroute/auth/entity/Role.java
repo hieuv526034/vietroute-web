@@ -3,6 +3,7 @@ package vn.vietroute.auth.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
@@ -12,7 +13,13 @@ import lombok.Setter;
 
 /** Model đầy đủ cột bảng auth_roles; chỉ DTO mới được nhận/trả ở API. */
 @Entity
-@Table(name = "auth_roles")
+@Table(
+    name = "auth_roles",
+    indexes = {
+        @Index(name = "idx_roles_created_by", columnList = "created_by"),
+        @Index(name = "idx_roles_updated_by", columnList = "updated_by"),
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor

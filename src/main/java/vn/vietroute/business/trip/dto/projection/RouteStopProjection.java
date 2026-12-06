@@ -30,7 +30,7 @@ public interface RouteStopProjection {
 
     boolean getDropoffAllowed();
 
-    boolean getUsable();
+    Object getUsable();
 
     String getProvinceName();
 

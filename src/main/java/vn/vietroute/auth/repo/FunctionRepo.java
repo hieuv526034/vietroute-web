@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.vietroute.auth.dto.FunctionDTO;
 import vn.vietroute.auth.dto.search.FunctionSearch;
 import vn.vietroute.auth.entity.Function;
+import vn.vietroute.common.base.BaseRepository;
 
 /**
  * SQL dùng schema Hibernate. Transaction đọc đặt ở default method được service gọi qua proxy;
@@ -92,19 +93,19 @@ public interface FunctionRepo extends JpaRepository<Function, String> {
         Map<String, FunctionDTO> found = new LinkedHashMap<>();
         Map<String, Set<String>> targets = new LinkedHashMap<>();
         for (Map<String, Object> row : capabilityRows(user)) {
-            String code = (String) row.get("code");
+            String code = BaseRepository.stringValue(BaseRepository.column(row, "code"));
             FunctionDTO dto = found.get(code);
             if (dto == null) {
                 dto = new FunctionDTO();
                 dto.setCode(code);
                 dto.setFunction(code);
-                dto.setNameVi((String) row.get("name_vi"));
-                dto.setNameEn((String) row.get("name_en"));
+                dto.setNameVi(BaseRepository.stringValue(BaseRepository.column(row, "name_vi")));
+                dto.setNameEn(BaseRepository.stringValue(BaseRepository.column(row, "name_en")));
                 found.put(code, dto);
                 targets.put(code, new LinkedHashSet<>());
             }
-            if ("MENU".equals(row.get("kind"))) dto.setView(true);
-            targets.get(code).add((String) row.get("target"));
+            if ("MENU".equals(BaseRepository.stringValue(BaseRepository.column(row, "kind")))) dto.setView(true);
+            targets.get(code).add(BaseRepository.stringValue(BaseRepository.column(row, "target")));
         }
         found.forEach((code, dto) -> dto.setTargets(Set.copyOf(targets.get(code))));
         return List.copyOf(found.values());
@@ -112,17 +113,22 @@ public interface FunctionRepo extends JpaRepository<Function, String> {
 
     @Query(
         value = """
-        SELECT DISTINCT ON (fr.target) fr.target, fr.name_vi, fr.name_en, fr.icon
-        FROM {h-schema}auth_users u
-        JOIN {h-schema}auth_user_roles ur ON ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
-        JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
-        JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
-        JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
-        JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
-        WHERE u.id = :userId AND u.active AND NOT u.deleted AND NOT u.activation_pending
-            AND NOT u.must_change_password
-            AND fr.kind = 'MENU' AND fr.http_method = 'GET'
-        ORDER BY fr.target, f.sort_order, fr.sort_order, f.code
+        SELECT target, name_vi, name_en, icon
+        FROM (
+            SELECT fr.target, fr.name_vi, fr.name_en, fr.icon,
+                ROW_NUMBER() OVER (PARTITION BY fr.target ORDER BY f.sort_order, fr.sort_order, f.code) AS rn
+            FROM {h-schema}auth_users u
+            JOIN {h-schema}auth_user_roles ur ON ur.user_id = u.id AND ur.scope_id = 0 AND ur.active
+            JOIN {h-schema}auth_roles r ON r.code = ur.role_code AND r.active AND NOT r.deleted
+            JOIN {h-schema}auth_role_functions rf ON rf.role_code = r.code
+            JOIN {h-schema}auth_functions f ON f.code = rf.function_code AND f.active AND NOT f.deleted
+            JOIN {h-schema}auth_function_resources fr ON fr.function_code = f.code
+            WHERE u.id = :userId AND u.active AND NOT u.deleted AND NOT u.activation_pending
+                AND NOT u.must_change_password
+                AND fr.kind = 'MENU' AND fr.http_method = 'GET'
+        ) ranked
+        WHERE rn = 1
+        ORDER BY target
         """,
         nativeQuery = true
     )
@@ -132,12 +138,16 @@ public interface FunctionRepo extends JpaRepository<Function, String> {
     default List<FunctionDTO> navigation(long user, String current, Locale locale) {
         List<FunctionDTO> result = new ArrayList<>();
         for (Map<String, Object> row : navigationRows(user)) {
-            String path = ((String) row.get("target")).substring(4);
+            String path = BaseRepository.stringValue(BaseRepository.column(row, "target")).substring(4);
             if (path.contains("{")) continue;
             FunctionDTO dto = new FunctionDTO();
             dto.setPath(path);
-            dto.setName((String) row.get("en".equals(locale.getLanguage()) ? "name_en" : "name_vi"));
-            dto.setIcon((String) row.get("icon"));
+            dto.setName(
+                BaseRepository.nonNullStringValue(
+                    BaseRepository.column(row, "en".equals(locale.getLanguage()) ? "name_en" : "name_vi")
+                )
+            );
+            dto.setIcon(BaseRepository.stringValue(BaseRepository.column(row, "icon")));
             dto.setActive(current.equals(path));
             result.add(dto);
         }

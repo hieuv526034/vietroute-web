@@ -1,14 +1,26 @@
 package vn.vietroute.business.bootstrap.repo;
 
+import static vn.vietroute.common.base.BaseRepository.column;
+import static vn.vietroute.common.base.BaseRepository.stringValue;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import vn.vietroute.business.carrier.entity.Carrier;
+import vn.vietroute.common.constant.ErrorCode;
+import vn.vietroute.common.exception.BusinessException;
 
 /** SQL native và ánh xạ của BusinessDataRepo; transaction ghi thuộc Service. */
 public interface BusinessDataRepo extends Repository<Carrier, Long> {
+    ObjectMapper JSON = new ObjectMapper();
+
     @Transactional(propagation = Propagation.MANDATORY)
     @Query(
         value = """
@@ -19,27 +31,29 @@ public interface BusinessDataRepo extends Repository<Carrier, Long> {
     )
     Map<String, Object> lockSeed();
 
-    @Query(
-        value = """
-        SELECT (
-            SELECT COUNT(*)
-            FROM {h-schema}carriers
-        ) + (
-            SELECT COUNT(*)
-            FROM JSONB_TO_RECORDSET(CAST(:carriers AS JSONB)) x(code TEXT, name TEXT)
-            WHERE NOT EXISTS (
-                SELECT 1
-                FROM {h-schema}carriers c
-                WHERE c.code = x.code
-        )
-        ) AS scope_count, EXISTS (
-            SELECT 1
-            FROM JSONB_TO_RECORDSET(CAST(:carriers AS JSONB)) x(code TEXT, name TEXT)
-            JOIN {h-schema}carriers c USING(code)
-            WHERE c.name <> x.name
-        ) AS collision
-        """,
-        nativeQuery = true
-    )
-    Map<String, Object> validateFoundation(String carriers);
+    @Query(value = "SELECT code, name FROM {h-schema}carriers ", nativeQuery = true)
+    List<Map<String, Object>> carrierNames();
+
+    default Map<String, Object> validateFoundation(String carriers) {
+        Map<String, String> existing = new LinkedHashMap<>();
+        for (Map<String, Object> row : carrierNames()) {
+            existing.put(stringValue(column(row, "code")), stringValue(column(row, "name")));
+        }
+        long missing = 0;
+        boolean collision = false;
+        try {
+            for (JsonNode item : JSON.readTree(carriers)) {
+                String code = item.path("code").asText();
+                String name = item.path("name").asText();
+                if (!existing.containsKey(code)) {
+                    missing++;
+                } else if (!name.equals(existing.get(code))) {
+                    collision = true;
+                }
+            }
+        } catch (IOException error) {
+            throw new BusinessException(ErrorCode.DATABASE_UNAVAILABLE);
+        }
+        return Map.of("scope_count", existing.size() + missing, "collision", collision);
+    }
 }

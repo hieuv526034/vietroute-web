@@ -34,6 +34,12 @@ public class AccessChangeCustomRepo extends BaseRepository {
     VALUES (?, ?, ?, ?, ?, ?::JSONB, ?::JSONB, ?, ?)
     """;
 
+    private static final String INSERT_ORACLE = """
+    INSERT INTO auth_access_changes(event_type, target_kind, target_key, actor_id, trace_id,
+        before_state, after_state, created_by, updated_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """;
+
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /**
@@ -48,7 +54,7 @@ public class AccessChangeCustomRepo extends BaseRepository {
     ) throws SQLException {
         Map<Long, RoleDTO> current = new HashMap<>();
         after.forEach(value -> current.put(value.getScopeId(), value));
-        try (PreparedStatement query = connection.prepareStatement(INSERT)) {
+        try (PreparedStatement query = connection.prepareStatement(isOracle(connection) ? INSERT_ORACLE : INSERT)) {
             boolean changed = false;
             for (RoleDTO previous : before) {
                 RoleDTO next = current.get(previous.getScopeId());
@@ -111,6 +117,38 @@ public class AccessChangeCustomRepo extends BaseRepository {
      * Dọn một lô trong transaction startup/nhật ký, không thêm query vào từng mutation.
      */
     public static int cleanup(Connection connection) throws SQLException {
+        if (isOracle(connection)) {
+            try (
+                PreparedStatement lock = connection.prepareStatement(
+                    "SELECT version FROM vietroute_schema_history WHERE version = 'auth/001_schema.sql' FOR UPDATE NOWAIT"
+                );
+                ResultSet row = lock.executeQuery()
+            ) {
+                if (!row.next()) return 0;
+            } catch (SQLException busy) {
+                if (busy.getErrorCode() == 54) return 0;
+                throw busy;
+            }
+            try (
+                PreparedStatement query = connection.prepareStatement(
+                    """
+                    DELETE FROM auth_access_changes
+                    WHERE id IN (
+                        SELECT id FROM (
+                            SELECT id
+                            FROM auth_access_changes
+                            WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '7' DAY
+                                OR id < (SELECT COALESCE(MAX(id), 0) - 1000 FROM auth_access_changes)
+                            ORDER BY id
+                            FETCH FIRST 200 ROWS ONLY
+                        )
+                    )
+                    """
+                )
+            ) {
+                return query.executeUpdate();
+            }
+        }
         try (PreparedStatement lock = connection.prepareStatement("SELECT PG_TRY_ADVISORY_XACT_LOCK(781205618)")) {
             try (ResultSet row = lock.executeQuery()) {
                 row.next();

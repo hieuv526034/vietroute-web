@@ -7,8 +7,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.logging.Logger;
 import lombok.RequiredArgsConstructor;
@@ -52,11 +55,20 @@ public class DatabaseInitializer implements InitializingBean {
 
     /** Một transaction bao trọn chuyển schema, migration có checksum và seed; lỗi ở đâu rollback ở đó. */
     private Void initialize(Connection connection) throws SQLException {
-        // PostgreSQL tự giải phóng advisory lock khi commit/rollback hoặc mất kết nối.
-        try (Statement statement = connection.createStatement()) {
-            statement.execute("SELECT PG_ADVISORY_XACT_LOCK(781205610)");
+        boolean oracle = schema.dialect().isOracle();
+        if (!oracle) {
+            // PostgreSQL tự giải phóng advisory lock khi commit/rollback hoặc mất kết nối.
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("SELECT PG_ADVISORY_XACT_LOCK(781205610)");
+            }
         }
-        prepareSchema(connection);
+        prepareSchema(connection, oracle);
+        if (oracle) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("LOCK TABLE vietroute_schema_history IN EXCLUSIVE MODE");
+            }
+        }
+        String vendor = schema.dialect().vendor();
         // Chỉ nhận baseline hiện hành; đổi baseline là thao tác bảo trì ngoài runtime, không tự reset history.
         Set<String> installed = new HashSet<>();
         try (
@@ -65,12 +77,12 @@ public class DatabaseInitializer implements InitializingBean {
         ) {
             while (rows.next()) installed.add(rows.getString(1));
         }
-        Set<String> known = new HashSet<>(MigrationCatalog.versions());
+        Set<String> known = new HashSet<>(MigrationCatalog.versions(vendor));
         if (!known.containsAll(installed)) throw new IllegalStateException(
             "Database baseline differs; stop application nodes, back up and run rebaseline-database.py"
         );
-        for (String version : MigrationCatalog.versions()) {
-            migrate(connection, version);
+        for (String version : MigrationCatalog.versions(vendor)) {
+            migrate(connection, vendor, oracle, version);
         }
         auth.initialize(connection);
         AccessChangeCustomRepo.cleanup(connection);
@@ -79,11 +91,11 @@ public class DatabaseInitializer implements InitializingBean {
     }
 
     /** Checksum ngăn sửa âm thầm migration đã chạy; thay schema phải tạo version mới. */
-    private void migrate(Connection connection, String version) throws SQLException {
+    private void migrate(Connection connection, String vendor, boolean oracle, String version) throws SQLException {
         byte[] script;
         String checksum;
         try {
-            script = MigrationCatalog.read(version);
+            script = MigrationCatalog.read(vendor, version);
             checksum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(script));
         } catch (Exception exception) {
             throw new IllegalStateException("Cannot load migration " + version, exception);
@@ -103,8 +115,13 @@ public class DatabaseInitializer implements InitializingBean {
                 }
             }
         }
-        try (Statement statement = connection.createStatement()) {
-            statement.execute(new String(script, StandardCharsets.UTF_8));
+        String sql = new String(script, StandardCharsets.UTF_8);
+        if (oracle) {
+            executeOracleScript(connection, sql);
+        } else {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute(sql);
+            }
         }
         try (
             PreparedStatement insert = connection.prepareStatement(
@@ -117,11 +134,84 @@ public class DatabaseInitializer implements InitializingBean {
         }
     }
 
+    /** Oracle JDBC không chạy nhiều câu lệnh phân tách bởi ';' trong một lần gọi Statement.execute. */
+    private void executeOracleScript(Connection connection, String script) throws SQLException {
+        List<String> statements = splitOracleStatements(script);
+        for (String sql : statements) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute(sql);
+            }
+        }
+    }
+
+    /** Tách script Oracle theo ';' cho SQL thường và dòng '/' riêng cho khối PL/SQL (CREATE FUNCTION/TRIGGER/BEGIN). */
+    static List<String> splitOracleStatements(String script) {
+        List<String> result = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean plsql = false;
+        for (String rawLine : script.split("\\R")) {
+            String trimmed = rawLine.trim();
+            if (current.length() == 0 && (trimmed.isEmpty() || trimmed.startsWith("--"))) {
+                continue;
+            }
+            if (plsql) {
+                if ("/".equals(trimmed)) {
+                    String statement = current.toString().trim();
+                    if (!statement.isEmpty()) result.add(statement);
+                    current.setLength(0);
+                    plsql = false;
+                } else {
+                    current.append(rawLine).append('\n');
+                }
+                continue;
+            }
+            if (current.length() == 0) {
+                String upper = trimmed.toUpperCase(Locale.ROOT);
+                if (
+                    upper.startsWith("CREATE OR REPLACE FUNCTION") ||
+                    upper.startsWith("CREATE FUNCTION") ||
+                    upper.startsWith("CREATE OR REPLACE PROCEDURE") ||
+                    upper.startsWith("CREATE PROCEDURE") ||
+                    upper.startsWith("CREATE OR REPLACE TRIGGER") ||
+                    upper.startsWith("CREATE TRIGGER") ||
+                    upper.startsWith("BEGIN") ||
+                    upper.startsWith("DECLARE")
+                ) {
+                    plsql = true;
+                    current.append(rawLine).append('\n');
+                    continue;
+                }
+            }
+            if (trimmed.startsWith("--")) {
+                continue;
+            }
+            current.append(rawLine).append('\n');
+            if (trimmed.endsWith(";")) {
+                String statement = current.toString().trim();
+                statement = statement.substring(0, statement.length() - 1).trim();
+                if (!statement.isEmpty()) result.add(statement);
+                current.setLength(0);
+            }
+        }
+        String tail = current.toString().trim();
+        if (!tail.isEmpty()) {
+            if (!plsql && tail.endsWith(";")) {
+                tail = tail.substring(0, tail.length() - 1).trim();
+            }
+            if (!tail.isEmpty()) result.add(tail);
+        }
+        return result;
+    }
+
     /**
      * Chỉ một history của ứng dụng trong database. Nếu gõ nhầm schema khi dữ liệu đã nằm ở nơi khác,
      * dừng trước CREATE/seed thay vì tạo admin/bảng rỗng song song. Không đoán và di chuyển dữ liệu đang chạy.
      */
-    private void prepareSchema(Connection connection) throws SQLException {
+    private void prepareSchema(Connection connection, boolean oracle) throws SQLException {
+        if (oracle) {
+            prepareOracleSchema(connection);
+            return;
+        }
         String installed = null;
         try (
             PreparedStatement query = connection.prepareStatement(
@@ -165,6 +255,43 @@ public class DatabaseInitializer implements InitializingBean {
             );
         }
         // Factory đã đặt path trước khi schema tồn tại; đặt lại tại ranh giới bootstrap để đọc rõ luồng.
+        schema.select(connection);
+    }
+
+    /** Schema Oracle do DBA tạo sẵn; chỉ kiểm bảng history hiện có và tạo nếu chưa tồn tại. */
+    private void prepareOracleSchema(Connection connection) throws SQLException {
+        boolean hasHistory = false;
+        boolean hasOtherTables = false;
+        try (
+            PreparedStatement query = connection.prepareStatement("SELECT table_name FROM all_tables WHERE owner = ?")
+        ) {
+            query.setString(1, schema.name());
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) {
+                    String name = rows.getString(1);
+                    if (HISTORY.equalsIgnoreCase(name)) {
+                        hasHistory = true;
+                    } else {
+                        hasOtherTables = true;
+                    }
+                }
+            }
+        }
+        if (!hasHistory && hasOtherTables) {
+            throw new IllegalStateException("Application tables are missing migration history; restore before startup");
+        }
+        if (!hasHistory) {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute(
+                    "CREATE TABLE " +
+                        schema.quoted() +
+                        ".vietroute_schema_history (" +
+                        "version VARCHAR2(40 CHAR) PRIMARY KEY, " +
+                        "checksum VARCHAR2(64 CHAR) NOT NULL, " +
+                        "installed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL)"
+                );
+            }
+        }
         schema.select(connection);
     }
 

@@ -1,0 +1,9 @@
+# Thứ tự phụ thuộc cho Oracle 26ai; 001 bắt đầu riêng trong từng cụm.
+oracle/auth/001_schema.sql
+oracle/catalog/001_schema.sql
+oracle/carrier/001_schema.sql
+oracle/trip/001_schema.sql
+oracle/booking/001_schema.sql
+oracle/common/001_schema.sql
+oracle/foundation/001_system_account.sql
+oracle/foundation/002_references.sql
