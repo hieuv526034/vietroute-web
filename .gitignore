@@ -23,7 +23,7 @@ Thumbs.db
 # Cấu hình local có credential: không theo dõi Git theo yêu cầu 02/11/2026.
 .env
 .env.*
-!.env.example
+!.env.postgresql.example
 !.env.oracle.example
 src/main/resources/database-local.properties
 *.p12

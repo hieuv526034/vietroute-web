@@ -5,7 +5,7 @@
 ## Nút Run/Debug trong IntelliJ
 
 1. Cài Git/JDK21/Node22, import [pom.xml](../../pom.xml); Java target17, Spring MVC/WAR, không Spring Boot. Dùng Maven Wrapper của repo.
-2. Copy [.env.example](../../.env.example) thành .env nếu chưa có, điền riêng VIETROUTE_DB_PASSWORD đang là XXX. Các password/key khác giữ đầy đủ theo yêu cầu chủ dự án. Không ghi đè file local đang dùng; .env và các .env.* khác bị ignore Git, lịch sử cũ chưa viết lại.
+2. Copy [.env.postgresql.example](../../.env.postgresql.example) (PostgreSQL) hoặc [.env.oracle.example](../../.env.oracle.example) (Oracle 26ai) thành .env nếu chưa có, điền riêng VIETROUTE_DB_PASSWORD đang là XXX. Các password/key khác giữ đầy đủ theo yêu cầu chủ dự án. Không ghi đè file local đang dùng; .env và các .env.* khác bị ignore Git, lịch sử cũ chưa viết lại.
 3. Bật Maven profile local, tắt production, Reload Maven. Chọn VietRoute Local trong [.run](../../.run/VietRoute%20Local.run.xml), working directory là repo, bật dependencies provided nếu IDE yêu cầu.
 4. Run/Debug rồi mở http://localhost:8080/login?lang=vi. Launcher bind127.0.0.1; port qua VIETROUTE_HTTP_PORT. Stop đóng context/pool. Java cần Build/Restart, không hứa hot reload.
 5. Kiểm /health rồi login và API có DB; health200 chỉ liveness. Thiết lập [formatter](FORMAT_INTELLIJ.md) trước sửa source. Kịch bản trình bày tại [demo–hỏi đáp](../05-ke-hoach/DEMO_VA_HOI_DAP.md).
