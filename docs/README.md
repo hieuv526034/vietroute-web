@@ -26,7 +26,7 @@ Mỗi nội dung có một nơi chính. Thành viên không cần đọc hết d
 | 01 — Bắt đầu | Tổng quan/local/format ở bước1–2 |
 | 02 — Backend/DB | [Quy ước, request/API/transaction/audit](02-phat-trien/QUY_UOC_PHAT_TRIEN.md); [schema/quyền/migration](02-phat-trien/SCHEMA_VA_PHAN_QUYEN.md) |
 | 03 — Giao diện | [UI: bảng, tab, modal, draft và paging](03-giao-dien/QUY_UOC_UI.md) |
-| 04 — Vận hành | [Quản trị, journal/cURL/Postman, backup và Render](04-van-hanh/VAN_HANH.md); [Oracle 26ai local & phân cấp tài khoản](04-van-hanh/ORACLE_26AI.md); [Quy trình 7 bước tạo nhà xe mới](04-van-hanh/TAO_NHA_XE_MOI.md) |
+| 04 — Vận hành | [Quản trị, journal/cURL/Postman, backup và Render](04-van-hanh/VAN_HANH.md); [Oracle 26ai local & phân cấp tài khoản](04-van-hanh/ORACLE_26AI.md); [Thực hành & ôn thi Oracle 26ai trên VietRoute](04-van-hanh/THUC_HANH_THI_ORACLE_VIETROUTE.md); [Quy trình 7 bước tạo nhà xe mới](04-van-hanh/TAO_NHA_XE_MOI.md) |
 | 05 — Làm nhóm/demo | Phân công, demo–hỏi đáp, tiến độ, [yêu cầu báo cáo Word](05-ke-hoach/DEMO_VA_HOI_DAP.md#báo-cáo-sản-phẩm-theo-mẫu-công-nghệ-java), [bộ test case toàn bộ nghiệp vụ](05-ke-hoach/BO_TEST_CASE_NGHIEP_VU.md), [ảnh chức năng](05-ke-hoach/ANH_CHUC_NANG.md) và [test case tài khoản, tổng quan, lịch chuyến](05-ke-hoach/TEST_CASE_TAI_KHOAN_TONG_QUAN_LICH_CHUYEN.md) |
 | 06 — AI/bàn giao | [Cách tiếp tục khi đổi máy/người](06-ai-va-ban-giao/AI_VA_BAN_GIAO.md), [AGENTS](../AGENTS.md), [Git/PR](../CONTRIBUTING.md) |
 
