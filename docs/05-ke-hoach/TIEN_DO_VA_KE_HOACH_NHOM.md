@@ -1,5 +1,15 @@
 # Trạng thái nghiệm thu VietRoute
 
+## Bàn giao bản báo cáo Công nghệ Oracle ngày 11/12/2026
+
+Mã việc DOCSORACLE01, phiên hỗ trợ tài liệu theo yêu cầu chủ dự án, nhánh `hieuv526034/docs-oracle-bao-cao`, source đối chiếu `ee62d2b`. Chưa commit/PR/merge cho bộ tài liệu này; nội dung dưới đây là bàn giao bản làm việc, không phải xác nhận đã có trên dev/main hoặc đã chạy database Oracle.
+
+Đã dựng lại [báo cáo Oracle Word](bao-cao/Bao_cao_Oracle_VietRoute.docx) bằng bản sao mẫu nhóm 10, giữ hai bìa, logo, khung và bảng thành viên/chấm điểm. Bản xuất Microsoft Word có 100 trang, 10 chương, 26 hình nội dung, 15 truy vấn có giải thích, từ điển đủ 22 bảng/340 cột theo migration Oracle và 30 câu vấn đáp. Bổ sung instance/PDB, tablespace/datafile, di chuyển và phục hồi file bằng RMAN, user/password/profile/role, Data Pump, kết nối web và ma trận nghiệm thu theo rubric đề thi. [PowerPoint 22 slide](bao-cao/Thuyet_trinh_Oracle_VietRoute.pptx) có ghi chú nói và hình; [kịch bản](bao-cao/Thuyet_trinh_Oracle_VietRoute.md) đồng bộ thứ tự slide. Báo cáo Java tham chiếu giữ nguyên SHA-256 `15ac31e827f00a3516ca7169e22a3fad410a74f88adfd10e5f3dbe73e38e7892`.
+
+Quyết định nội dung: source hiện có manifest/migration Oracle, OracleJdbcDialect và OracleIntegrationTest; phần tiến độ cũ mô tả Oracle mới có driver không đủ để đại diện source hiện tại. Báo cáo phân biệt implementation tồn tại với kết quả chạy thực tế. Ảnh chức năng dùng lại tư liệu source, không nhận là ảnh Oracle mới. Chưa chạy OracleIntegrationTest, SQL nghiệp vụ, startup/shutdown, Data Pump, RMAN hoặc ghi DB trong phiên này. Điều kiện năm bản ghi từng bảng chưa được xác minh; bảng challenge/hạ tầng cần fixture phù hợp hoặc thống nhất giảng viên, không tạo token/history giả để đủ số dòng. Chương 10 và Phụ lục C ghi rõ phần cần bổ sung.
+
+Kiểm thực tế: Microsoft Word cập nhật field/mục lục/số trang và xuất PDF để render PNG kiểm bố cục; không còn lỗi bookmark trong PDF. Đối chiếu từ điển có 340 cột, không thiếu diễn giải. PowerPoint render 22 slide, đủ 8 hình nhúng, không có image placeholder. npm ci/format/check:rules/check:docs và diff-check được thực hiện; `format:check` còn báo thay đổi IDE có sẵn tại `.idea/codeStyles/Project.xml`, đã giữ nguyên nội dung người dùng. Không chạy lại Java/Node nghiệp vụ vì chỉ sửa tài liệu. Bước tiếp: điền thông tin bìa, xác nhận đăng ký đề mở với giảng viên, chạy các ca Oracle trên DB học riêng và thay phần chưa kiểm bằng log/ảnh thật.
+
 Bản mô tả hệ thống dùng chung cho nhóm. Phân công và đường học ở [PHAN_CONG](PHAN_CONG.md), thao tác trình bày ở [DEMO_VA_HOI_DAP](DEMO_VA_HOI_DAP.md). Lịch sử thay đổi tra Git và PR.
 
 ## Phạm vi sản phẩm

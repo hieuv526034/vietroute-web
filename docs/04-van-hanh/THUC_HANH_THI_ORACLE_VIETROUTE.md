@@ -194,6 +194,145 @@ SELECT COUNT(*) AS so_nha_xe FROM carriers;
 SELECT COUNT(*) AS so_chuyen FROM carrier_trips;
 ```
 
+### Bước 5. Đổi, mở khóa và kiểm tra mật khẩu đúng lớp
+
+Trong bài này có **ba loại mật khẩu khác nhau**, không được nhầm khi vấn đáp:
+
+| Loại | Lưu ở đâu | Ai xử lý | Có làm đổi mật khẩu đăng nhập web không? |
+|---|---|---|---|
+| Mật khẩu user Oracle (`VIETROUTE_APP`, `vr_viewer`) | Oracle data dictionary | `SYSDBA` hoặc quản trị Oracle | Không đổi mật khẩu tài khoản nghiệp vụ trong bảng `auth_users` |
+| Mật khẩu kết nối DB của ứng dụng | `.env`/biến môi trường của tiến trình | Người vận hành + Oracle | Có thể làm web không kết nối được nếu hai bên lệch nhau |
+| Mật khẩu tài khoản VietRoute (`admin`, `custom01`...) | Hash BCrypt trong `auth_users.password_hash` | Người dùng tự đổi hoặc quản trị cấp tài khoản mới | Có, nhưng không bao giờ lưu mật khẩu thô trong DB |
+
+#### 5.1. Đổi mật khẩu user Oracle dùng cho JDBC
+
+Đây là thao tác của Oracle, thực hiện trong đúng PDB. Không sửa `auth_users` để đổi mật khẩu `VIETROUTE_APP`:
+
+```sql
+SHOW PDBS
+ALTER SESSION SET CONTAINER = PDB_VIETROUTE;
+SHOW CON_NAME
+
+ALTER USER VIETROUTE_APP IDENTIFIED BY "<mat_khau_moi>";
+ALTER USER VIETROUTE_APP ACCOUNT UNLOCK;
+
+SELECT username, account_status, default_tablespace
+  FROM dba_users
+ WHERE username = 'VIETROUTE_APP';
+```
+
+Sau đó cập nhật `VIETROUTE_DB_PASSWORD` trong biến môi trường của tiến trình chạy web và khởi động lại ứng dụng. Nếu chỉ đổi một phía, ứng dụng sẽ gặp lỗi xác thực JDBC; dữ liệu và hash tài khoản VietRoute không bị thay đổi. Kiểm tra bằng một kết nối độc lập:
+
+```sql
+CONNECT vietroute_app/<mat_khau_moi>@localhost:1521/PDB_VIETROUTE
+SELECT USER, SYS_CONTEXT('USERENV', 'CON_NAME') AS container_name FROM dual;
+```
+
+Không ghi mật khẩu thật vào Markdown, log, ảnh chụp hoặc Git. Khi thi dùng giá trị minh họa; sau buổi thực hành đổi lại hoặc xóa user thử nghiệm.
+
+#### 5.2. Mật khẩu tạm của tài khoản VietRoute và lần đăng nhập đầu
+
+Khi quản trị tạo tài khoản qua `/operations/accounts`, backend nhận mật khẩu khởi tạo, băm bằng BCrypt rồi lưu hash; bản ghi mới đặt `must_change_password = TRUE`. Mật khẩu thô không được trả trong `UserDTO`, nhật ký API hoặc JWT. Người dùng đăng nhập bằng **username**, không dùng email.
+
+1. Quản trị tạo tài khoản, chọn role/scope và cấp mật khẩu tạm.
+2. Người dùng đăng nhập tại `/login` bằng username và mật khẩu tạm.
+3. `JwtAuthenticationFilter` và `EndpointAccess` chỉ cho phép route tự phục vụ; trang nghiệp vụ khác bị chuyển tới `/account` hoặc API trả lỗi yêu cầu đổi mật khẩu.
+4. Tại `/account`, nhập mật khẩu hiện tại và mật khẩu mới. Sau khi lưu, backend đặt `must_change_password = FALSE`, tăng `token_version`, xóa challenge còn hiệu lực và thu hồi phiên cũ; đăng nhập lại bằng mật khẩu mới.
+
+Có thể kiểm tra trạng thái mà không đọc hash:
+
+```sql
+SELECT id, username, active, must_change_password, token_version, version
+  FROM auth_users
+ WHERE username = '<username_thuc_hanh>';
+```
+
+Không dùng `UPDATE auth_users SET password_hash = ...` bằng mật khẩu rõ hoặc chuỗi tự nghĩ ra. Việc đổi mật khẩu phải đi qua service để bảo toàn lịch sử hai hash cũ, khóa sai, audit và token version.
+
+#### 5.3. Đổi mật khẩu chủ động khi phiên đã hợp lệ
+
+API tương ứng là `POST /api/v1/auth/change-password`; giao diện gọi API này sau khi lấy CSRF token. Request chỉ chứa `currentPassword` và `newPassword`, không chứa `userId`, `password_hash` hay actor do client tự khai:
+
+```json
+{
+  "currentPassword": "<mat_khau_hien_tai>",
+  "newPassword": "<mat_khau_moi>"
+}
+```
+
+Service kiểm tra mật khẩu hiện tại, không cho trùng mật khẩu hiện tại hoặc hai mật khẩu cũ, giới hạn BCrypt 72 byte, rồi cập nhật hash trong transaction. Năm lần nhập sai có thể khóa tài khoản 15 phút; bộ đếm lỗi được lưu trước khi trả lỗi. Sau khi đổi thành công, cookie phiên bị xóa và phải đăng nhập lại.
+
+#### 5.4. “Quên mật khẩu” và reset khẩn cấp: giới hạn cần trả lời rõ
+
+Source hiện **chưa mở API reset qua email, OTP hoặc link challenge**, đồng thời chưa có endpoint quản trị reset mật khẩu của một account đã tồn tại. Bảng `auth_account_challenges` chỉ là cấu trúc nội bộ; không có màn hình đăng ký, gửi email hay endpoint tự phục hồi. Khi quên mật khẩu, người dùng liên hệ quản trị để xác minh và xác định cách hỗ trợ được phép; không mô tả việc cấp lại mật khẩu cho account cũ như một chức năng đang có. Mật khẩu tạm bắt buộc đổi áp dụng cho luồng tạo account mới.
+
+Nếu chỉ diễn tập trên Oracle riêng, tạo tài khoản VietRoute mới bằng giao diện quản trị hoặc bộ tài khoản nền trên DB học; không tự chạy SQL reset trên production và không ghi mật khẩu mới vào tài liệu. `ALTER USER ... IDENTIFIED BY ...` chỉ reset **user Oracle**, không reset `admin` hay `custom01` của VietRoute.
+
+#### 5.5. Quản trị vòng đời user DB trong PDB
+
+Đây là phần dành cho quản trị Oracle, khác với tài khoản nghiệp vụ trên web. Đăng nhập bằng `SYSDBA`, chuyển đúng PDB rồi mới thao tác user local:
+
+```sql
+CONNECT / AS SYSDBA
+SHOW CON_NAME
+SHOW PDBS
+ALTER SESSION SET CONTAINER = PDB_VIETROUTE;
+SHOW CON_NAME
+
+-- Xem trạng thái, profile và tablespace của user DB
+SELECT username, account_status, profile, default_tablespace, temporary_tablespace
+  FROM dba_users
+ WHERE username IN ('VIETROUTE_APP', 'VR_DEV', 'VR_VIEWER');
+```
+
+Tạo một user DB mới cho thực hành, đặt quota và cấp đúng quyền tối thiểu:
+
+```sql
+CREATE USER vr_report IDENTIFIED BY "<mat_khau_thuc_hanh>"
+  DEFAULT TABLESPACE vietroute_tbs
+  TEMPORARY TABLESPACE temp
+  QUOTA 20M ON vietroute_tbs;
+
+GRANT CREATE SESSION TO vr_report;
+-- Chỉ cấp quyền đọc cần thiết; không cấp DBA cho user ứng dụng
+GRANT SELECT ON vietroute_app.carriers TO vr_report;
+GRANT SELECT ON vietroute_app.carrier_trips TO vr_report;
+```
+
+Đổi mật khẩu, mở khóa hoặc bắt user đổi mật khẩu ở lần đăng nhập kế tiếp:
+
+```sql
+ALTER USER vr_report IDENTIFIED BY "<mat_khau_moi>";
+ALTER USER vr_report ACCOUNT UNLOCK;
+ALTER USER vr_report PASSWORD EXPIRE;
+```
+
+`ACCOUNT LOCK` chặn đăng nhập nhưng giữ nguyên user, bảng và quyền; `ACCOUNT UNLOCK` mở lại. `PASSWORD EXPIRE` không xóa mật khẩu mà yêu cầu user đổi mật khẩu khi đăng nhập. Nếu user bị khóa do số lần sai, kiểm tra `ACCOUNT_STATUS` và chính sách `PROFILE` trước khi mở khóa:
+
+```sql
+SELECT profile, resource_name, limit
+  FROM dba_profiles
+ WHERE profile = 'DEFAULT'
+   AND resource_name IN ('FAILED_LOGIN_ATTEMPTS', 'PASSWORD_LOCK_TIME', 'PASSWORD_LIFE_TIME');
+
+ALTER USER vr_report ACCOUNT LOCK;
+ALTER USER vr_report ACCOUNT UNLOCK;
+```
+
+Thu hồi quyền và xóa user chỉ thực hiện trên tài khoản thực hành đã xác nhận không còn dữ liệu cần giữ:
+
+```sql
+REVOKE SELECT ON vietroute_app.carrier_trips FROM vr_report;
+REVOKE CREATE SESSION FROM vr_report;
+
+-- User không sở hữu bảng nào cần giữ
+DROP USER vr_report;
+-- Nếu user có object thực hành và được phép dọn cả object:
+-- DROP USER vr_report CASCADE;
+```
+
+Không đổi mật khẩu hoặc xóa `SYS`, `SYSTEM`, `VIETROUTE_APP` trên môi trường đang chạy nếu chưa có kế hoạch khôi phục. `SYS` dùng cho quản trị toàn CDB/PDB; `SYSTEM` là tài khoản quản trị; `VIETROUTE_APP` là schema ứng dụng. Không dùng `SYS` hoặc `SYSTEM` làm user trong JDBC của web, không cấp `DBA` cho schema ứng dụng. Mật khẩu DB thật chỉ đặt ở môi trường được cấp, không ghi vào mẫu cấu hình, Markdown, log hay ảnh.
+
 ---
 
 ## Phần 2. Thực hành Chương 2: Instance, Startup/Shutdown & Tablespace
@@ -552,7 +691,7 @@ COMMIT;
 
 ## Phần 5. Bộ câu hỏi vấn đáp tủ & Kịch bản dọn dẹp
 
-### 10 câu trả lời ngắn gọn chuẩn ý chấm điểm
+### 23 câu trả lời ngắn gọn chuẩn ý chấm điểm
 
 1. **User mới tạo chưa đăng nhập được vì thiếu quyền gì?** → Quyền hệ thống `CREATE SESSION` (lỗi `ORA-01045`).
 2. **User có `CREATE TABLE` nhưng `CREATE TABLE` hoặc `INSERT` vẫn lỗi `ORA-01950` vì sao?** → Vì chưa được cấp **Quota** (hạn mức dung lượng) trên Tablespace lưu bảng đó (`QUOTA ... ON <tablespace>`).
@@ -564,6 +703,19 @@ COMMIT;
 8. **Sự khác nhau giữa `Database`, `Tablespace`, `Segment`, `Extent`, `Data Block`?** → 1 Database gồm nhiều Tablespace; 1 Tablespace gồm ≥1 Datafile vật lý; mỗi bảng/index là 1 Segment gồm nhiều Extent; mỗi Extent gồm nhiều Data Block liên tiếp.
 9. **Tablespace nào không được `OFFLINE` / không được `READ ONLY`?** → `SYSTEM` không được `OFFLINE` và không được `READ ONLY`; `SYSAUX` không được `READ ONLY`.
 10. **Vì sao thao tác ở `PDB_CLONE` không làm thay đổi dữ liệu ở `FREEPDB1`?** → Vì mỗi PDB là một database độc lập có datafile, tablespace, user và dictionary riêng biệt trong cùng CDB.
+11. **`ALTER USER VIETROUTE_APP IDENTIFIED BY ...` có đổi được mật khẩu `admin` trên web không?** → Không. Lệnh đó đổi user Oracle dùng cho JDBC; tài khoản web nằm trong `auth_users` và xác thực bằng hash BCrypt.
+12. **Đổi mật khẩu Oracle xong web lỗi đăng nhập DB vì sao?** → `VIETROUTE_DB_PASSWORD` của tiến trình chưa khớp mật khẩu mới, hoặc URL đang trỏ nhầm PDB/service. Kiểm tra kết nối SQL*Plus và biến môi trường rồi khởi động lại app.
+13. **Tài khoản VietRoute mới tạo vì sao bị bắt đổi mật khẩu?** → Service tạo tài khoản đặt `must_change_password = TRUE`; JWT chỉ cho route tự phục vụ cho tới khi đổi thành công.
+14. **Đổi mật khẩu VietRoute cập nhật những gì?** → BCrypt hash hiện tại, hai hash cũ để chống dùng lại, `must_change_password`, bộ đếm lỗi, `token_version`, `version`, audit và challenge; tất cả trong transaction.
+15. **Vì sao sau khi đổi mật khẩu phải đăng nhập lại?** → `token_version` tăng và cookie phiên bị xóa, nên JWT/cookie cũ bị thu hồi ngay ở lần kiểm tra tiếp theo.
+16. **Có API quên mật khẩu gửi email/OTP không?** → Chưa có. `auth_account_challenges` là cấu trúc nội bộ, chưa mở endpoint reset/email; tài liệu không được hứa tính năng này.
+17. **Có nên chạy `UPDATE auth_users SET password_hash = ...` khi người dùng quên mật khẩu không?** → Không. Cách đó bỏ qua service kiểm BCrypt, lịch sử, audit, token version và quyền. Source hiện chưa có endpoint quản trị reset account cũ; không tự thêm chức năng bằng hướng dẫn SQL trực tiếp.
+18. **Nhập sai mật khẩu nhiều lần được lưu thế nào?** → Service dùng transaction để ghi bộ đếm trước khi trả lỗi; lần sai thứ năm khóa 15 phút. Không dùng mật khẩu thô trong log hoặc nhật ký API.
+19. **`ACCOUNT LOCK`, `ACCOUNT UNLOCK` và `PASSWORD EXPIRE` khác nhau thế nào?** → LOCK chặn đăng nhập; UNLOCK mở lại; PASSWORD EXPIRE giữ user nhưng buộc đổi mật khẩu ở lần đăng nhập kế tiếp.
+20. **Vì sao user DB có `CREATE SESSION` vẫn không tạo được bảng?** → `CREATE SESSION` chỉ cho đăng nhập; muốn tạo bảng cần `CREATE TABLE` và quota trên tablespace, nhưng user báo cáo chỉ đọc không nên cấp hai quyền này.
+21. **`DROP USER` và `DROP USER ... CASCADE` khác nhau thế nào?** → `DROP USER` chỉ xóa user khi không còn object; `CASCADE` xóa cả object thuộc user, chỉ dùng cho user thực hành đã được phép dọn.
+22. **Vì sao phải `ALTER SESSION SET CONTAINER` trước khi đổi user DB?** → User local và dictionary của từng PDB độc lập; thao tác nhầm container có thể đổi nhầm user hoặc nhận `ORA-65040`/lỗi không đúng phạm vi.
+23. **Có nên cấp `DBA` cho `VIETROUTE_APP` để khỏi thiếu quyền migration không?** → Không. Cấp quyền tối thiểu theo migration (`CREATE SESSION`, bảng/view/sequence/procedure/trigger và quota); `DBA` vượt quá nhu cầu và làm sai mục tiêu phân quyền.
 
 ### Script dọn dẹp tài khoản thực hành (giữ nguyên Web VietRoute)
 
