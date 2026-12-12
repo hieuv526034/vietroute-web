@@ -74,7 +74,13 @@ class ConfigurationTest {
 
     @Test
     void vendorProfilesHaveSeparateDefaultsAndPreserveUrlOnlyConfiguration() {
-        DatabaseSettings postgresql = new DatabaseSettings(Map.<String, String>of()::get, false);
+        DatabaseSettings configuredDefault = new DatabaseSettings(Map.<String, String>of()::get, false);
+        assertEquals("oracle", configuredDefault.getDialect().vendor());
+        assertEquals("jdbc:oracle:thin:@//localhost:1521/PDB_VIETROUTE", configuredDefault.getUrl());
+        assertEquals("VIETROUTE_APP", configuredDefault.getUsername());
+        assertEquals("VIETROUTE_APP", configuredDefault.getSchema());
+
+        DatabaseSettings postgresql = new DatabaseSettings(Map.of("VIETROUTE_DB_VENDOR", "postgresql")::get, false);
         assertEquals("postgresql", postgresql.getDialect().vendor());
         assertEquals("jdbc:postgresql://14.225.222.90:5432/hieuboy?sslmode=disable", postgresql.getUrl());
         assertEquals("huanpham", postgresql.getUsername());
@@ -82,7 +88,7 @@ class ConfigurationTest {
         assertEquals("org.hibernate.dialect.PostgreSQLDialect", postgresql.getDialect().hibernateDialectClassName());
 
         DatabaseSettings oracle = new DatabaseSettings(Map.of("VIETROUTE_DB_VENDOR", "oracle")::get, false);
-        assertEquals("jdbc:oracle:thin:@//localhost:1521/FREEPDB1", oracle.getUrl());
+        assertEquals("jdbc:oracle:thin:@//localhost:1521/PDB_VIETROUTE", oracle.getUrl());
         assertEquals("VIETROUTE_APP", oracle.getUsername());
         assertEquals("VIETROUTE_APP", oracle.getSchema());
         assertEquals("org.hibernate.dialect.OracleDialect", oracle.getDialect().hibernateDialectClassName());
@@ -329,7 +335,10 @@ class ConfigurationTest {
 
     @Test
     void schemaUsesOneConfigAndRejectsSearchPathOrSqlInjection() {
-        var settings = new DatabaseSettings(Map.of("VIETROUTE_DB_SCHEMA", "project_2026")::get, false);
+        var settings = new DatabaseSettings(
+            Map.of("VIETROUTE_DB_VENDOR", "postgresql", "VIETROUTE_DB_SCHEMA", "project_2026")::get,
+            false
+        );
         assertEquals("project_2026", settings.getSchema());
         assertEquals("\"project_2026\"", new JdbcSchema(settings.getSchema()).quoted());
         for (String invalid : new String[] {
@@ -344,7 +353,10 @@ class ConfigurationTest {
             "a".repeat(64),
         }) {
             assertThrows(IllegalStateException.class, () ->
-                new DatabaseSettings(Map.of("VIETROUTE_DB_SCHEMA", invalid)::get, false)
+                new DatabaseSettings(
+                    Map.of("VIETROUTE_DB_VENDOR", "postgresql", "VIETROUTE_DB_SCHEMA", invalid)::get,
+                    false
+                )
             );
         }
     }
