@@ -2,9 +2,13 @@
 
 Tài liệu này tổng hợp toàn bộ kiến thức **3 buổi thực hành môn Hệ quản trị CSDL Oracle** (Quản lý Instance & Tablespace, Quản trị Người dùng/Quyền/Role, Clone/Tạo PDB & DML) nhưng áp dụng **trực tiếp trên bài web VietRoute**, mức độ vừa phải, lệnh ngắn gọn, có giải thích bản chất để bạn **tự dựng được từ đầu, chạy được web, làm được bài thi thực hành (INSERT/UPDATE/DELETE/QUERY/Phân quyền) và trả lời trôi chảy khi thầy hỏi vấn đáp**.
 
-> **Lưu ý nhanh về công cụ:** Khi dùng SQL*Plus, lệnh của SQL*Plus (`SHOW PDBS`, `SHOW CON_NAME`, `SHOW USER`, `CONNECT ...`, `ALTER SESSION ...`, `DESC ...`) **không cần** dấu `;` ở cuối (có cũng được với một số lệnh, riêng `CONNECT` không dùng `;`), còn câu lệnh SQL (`SELECT`, `CREATE`, `GRANT`, `INSERT`, `UPDATE`, `DELETE`, `COMMIT`, `ROLLBACK`) **bắt buộc có `;`** ở cuối.
+> **Lưu ý nhanh về công cụ:** Các lệnh SQL*Plus như `SHOW PDBS`, `SHOW CON_NAME`, `SHOW USER`, `CONNECT ...`, `DESC ...` không cần dấu `;`; riêng `CONNECT` không thêm `;`. `ALTER SESSION` là câu lệnh SQL, giống `SELECT`, `CREATE`, `GRANT`, `INSERT`, `UPDATE`, `DELETE`, `COMMIT`, `ROLLBACK`, nên phải kết thúc bằng `;` khi nhập tại SQL*Plus.
+
+> **Trước khi chạy source:** Ở Oracle, tạo user bằng `CREATE USER` đồng thời thiết lập schema cùng tên. App **không tự tạo PDB, tablespace hoặc user/schema Oracle**. Quản trị phải làm Bước 1–2 trước; sau đó bật `VIETROUTE_DB_INIT_ENABLED=true` để app tạo history, bảng và các object theo migration trong schema đã chuẩn bị. Chỉ đổi `db.vendor=oracle` rồi bấm Run chưa đủ. `CREATE SCHEMA` của Oracle không tạo một namespace/user mới như PostgreSQL; xem [Oracle CREATE SCHEMA](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/CREATE-SCHEMA.html).
 
 ---
+
+> **Tên dùng thống nhất:** `PDB_VIETROUTE` là PDB; `VIETROUTE_TBS` là tablespace; `VIETROUTE_APP` là user/schema sở hữu bảng và dùng kết nối JDBC. `VR_ADMIN` là tài khoản riêng, không phải tên schema ứng dụng theo cấu hình này. Tạo `VIETROUTE_APP` là tạo user/schema mới, không đổi tên hoặc chuyển bảng từ `VR_ADMIN`. Nếu `VIETROUTE_TBS` đã có thì kiểm tra và dùng lại, bỏ qua lệnh tạo tablespace ở Bước 2.
 
 ## Phần 0. Giải thích bản chất để hiểu & trả lời vấn đáp
 
@@ -107,6 +111,8 @@ SHOW PDBS
 
 ### Bước 2. Tạo Tablespace riêng và User ứng dụng `VIETROUTE_APP`
 
+**Chọn cách làm trước khi gõ:** nếu PDB đã có thì không tạo lại Bước 1. Nếu muốn giữ dữ liệu, dùng lại `VIETROUTE_TBS` và chỉ tạo `VIETROUTE_APP` khi chưa có. Nếu muốn làm lại toàn bộ bài học từ đầu, đọc mục **Dọn toàn bộ schema ứng dụng và tablespace để gõ lại** ở cuối tài liệu trước; xóa xong mới quay về bước này. Các ký hiệu `<...>` là chỗ bạn phải thay bằng giá trị riêng, không gõ nguyên dấu ngoặc.
+
 Chuyển session vào đúng PDB vừa tạo (hoặc `FREEPDB1`), kiểm tra đường dẫn thư mục datafile để tạo tablespace riêng cho app:
 
 ```sql
@@ -114,9 +120,13 @@ ALTER SESSION SET CONTAINER = PDB_VIETROUTE;
 SHOW CON_NAME
 
 SELECT file_name FROM dba_data_files;
+SELECT tablespace_name, status, contents
+  FROM dba_tablespaces WHERE tablespace_name = 'VIETROUTE_TBS';
+SELECT username, account_status, default_tablespace
+  FROM dba_users WHERE username IN ('VIETROUTE_APP', 'VR_ADMIN');
 ```
 
-Tạo tablespace `VIETROUTE_TBS` (50MB, tự mở rộng mỗi lần 10MB, tối đa 500MB — giống hệt cấu trúc bài thi `STUDENT_TBS`):
+Nếu chưa có `VIETROUTE_TBS`, tạo tablespace (50MB, tự mở rộng mỗi lần 10MB, tối đa 500MB — giống cấu trúc bài thi `STUDENT_TBS`). Nếu đã có thì bỏ qua khối `CREATE TABLESPACE`, không tạo thêm datafile cùng tên. Đường dẫn dưới đây nằm trên máy chủ Oracle; dùng thư mục thực tế từ kết quả truy vấn, không chép đường dẫn của máy khác:
 
 ```sql
 -- Thay <thu_muc_pdb> bằng thư mục chứa file của PDB_VIETROUTE vừa xem ở trên
@@ -126,6 +136,8 @@ CREATE TABLESPACE vietroute_tbs
 ```
 
 Tạo user `VIETROUTE_APP` (đây chính là schema chứa toàn bộ 22 bảng của web VietRoute) và cấp **đúng bộ quyền tối thiểu để chạy web + tự chạy migration**:
+
+Thực hiện bằng quản trị trong đúng PDB ở trên. `CREATE USER vietroute_app` không dùng dấu ngoặc kép nên Oracle lưu tên là `VIETROUTE_APP`. User tạo trong `FREEPDB1` không tự xuất hiện trong `PDB_VIETROUTE`, kể cả tên giống nhau. Nếu user đã tồn tại thì kiểm tra trạng thái/quyền thay vì chạy `DROP USER` để làm lại.
 
 ```sql
 CREATE USER vietroute_app IDENTIFIED BY "<mat_khau_app>"
@@ -148,6 +160,33 @@ GRANT CREATE SESSION,
 > - `CREATE TABLE`, `CREATE SEQUENCE`, `CREATE VIEW`: để migration của VietRoute tạo 22 bảng và sequence `carrier_scope_ids`.
 > - `CREATE PROCEDURE`, `CREATE TRIGGER`: để tạo hàm `category_props_valid` và compound trigger `category_guard` kiểm tra dữ liệu JSON của bảng `category`.
 > - `QUOTA UNLIMITED ON vietroute_tbs` (hoặc `QUOTA 100M ON ...`): cho phép user ghi dữ liệu vào tablespace (thiếu quota báo `ORA-01950`).
+
+**Kiểm tra bắt buộc trước khi Run** bằng session quản trị đang ở `PDB_VIETROUTE`:
+
+```sql
+SHOW CON_NAME
+SELECT username, account_status, default_tablespace
+  FROM dba_users WHERE username = 'VIETROUTE_APP';
+SELECT grantee, privilege FROM dba_sys_privs
+ WHERE grantee = 'VIETROUTE_APP' ORDER BY privilege;
+SELECT username, tablespace_name, bytes, max_bytes
+  FROM dba_ts_quotas WHERE username = 'VIETROUTE_APP';
+```
+
+Phải thấy user `VIETROUTE_APP`, trạng thái có thể đăng nhập, default tablespace và quota đúng. Nếu truy vấn user không có dòng thì schema ứng dụng chưa được tạo ở PDB này; không chờ app tự tạo giúp.
+
+Tiếp theo kiểm kết nối mới bằng chính user ứng dụng. SQL*Plus sẽ hỏi mật khẩu; nhập giá trị đã đặt ở `CREATE USER`, không thêm mật khẩu vào câu lệnh hoặc ảnh chụp:
+
+```sql
+CONNECT VIETROUTE_APP@//localhost:1521/PDB_VIETROUTE
+SHOW USER
+SHOW CON_NAME
+SELECT USER, SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AS current_schema
+  FROM dual;
+SELECT COUNT(*) AS table_count_before_init FROM user_tables;
+```
+
+Schema mới có `table_count_before_init = 0` là bình thường: user/schema đã có, còn bảng sẽ do app tạo ở Bước 4. Nếu chưa đăng nhập được tại bước này, sửa user/password/service/quyền trước, không chạy lại web liên tục. Khi cần làm Bước 3 bằng quản trị, kết nối lại `CONNECT / AS SYSDBA` và `ALTER SESSION SET CONTAINER = PDB_VIETROUTE;`.
 
 ### Bước 3. Tạo thêm User & Role thực hành (để test phân quyền mà không làm hỏng App)
 
@@ -172,8 +211,8 @@ GRANT CREATE SESSION TO vr_viewer;
 
 ### Bước 4. Chạy Source Web VietRoute để tự sinh 22 bảng & dữ liệu mẫu
 
-1. Copy file [.env.oracle.example](../../.env.oracle.example) ở thư mục gốc thành `.env`.
-2. Mở `.env` sửa 3 dòng sau cho khớp PDB & user bạn vừa tạo:
+1. Chuẩn bị file **`.env.oracle.local`** tại gốc repo bằng cách sao chép [.env.oracle.example](../../.env.oracle.example). File local chứa mật khẩu phải nằm ngoài Git; kiểm `git check-ignore .env.oracle.local` trước khi điền. Giữ `.env` PostgreSQL hiện có để chuyển lại khi cần. App không tự chọn `.env.oracle.example` hay `.env.oracle.local`; phải trỏ launcher tới file ở mục 3.
+2. Mở `.env.oracle.local` sửa đủ năm giá trị DB dưới đây cho khớp PDB và user đã kiểm ở Bước 2. Không cần sửa `database.properties` để chuyển DB local:
    ```properties
    VIETROUTE_DB_VENDOR=oracle
    VIETROUTE_DB_URL=jdbc:oracle:thin:@//localhost:1521/PDB_VIETROUTE
@@ -181,18 +220,53 @@ GRANT CREATE SESSION TO vr_viewer;
    VIETROUTE_DB_PASSWORD=<mat_khau_app>
    VIETROUTE_DB_SCHEMA=VIETROUTE_APP
    ```
-   *(Lưu ý: giữ nguyên 4 cờ `VIETROUTE_DB_INIT_ENABLED=true`, `VIETROUTE_ACCESS_SYNC_ENABLED=true`, `VIETROUTE_DEFAULT_ACCOUNTS_ENABLED=true`, `VIETROUTE_BUSINESS_INIT_ENABLED=true` để lần chạy đầu tự tạo đủ 22 bảng và dữ liệu nền).*
-3. Mở IntelliJ chọn cấu hình **VietRoute Local** và bấm **Run** (▶), đợi console hiện:
+   Trên schema học mới, kiểm tra đủ bốn cờ sau. `DB_INIT` mặc định là `false` trong `AppSettings`, không được bật chỉ bằng `db.vendor=oracle`:
+
+   ```properties
+   VIETROUTE_DB_INIT_ENABLED=true
+   VIETROUTE_ACCESS_SYNC_ENABLED=true
+   VIETROUTE_DEFAULT_ACCOUNTS_ENABLED=true
+   VIETROUTE_BUSINESS_INIT_ENABLED=true
+   ```
+
+   Giữ các cấu hình auth/bootstrap cần thiết theo mẫu local, đặc biệt mật khẩu bootstrap đáp ứng policy; không đưa giá trị thật vào log hoặc tài liệu. Với schema đã có dữ liệu thì đối chiếu history và quy trình vận hành trước khi bật init, không reset để thử build.
+3. Trong IntelliJ bật Maven profile **local**, tắt **production** rồi Reload Maven. Chọn cấu hình **VietRoute Local**; main class là `vn.vietroute.dev.VietRouteApplication`, working directory là gốc repo. Trong **Run → Edit Configurations → VM options**, đổi phần đường dẫn hiện có thành `-DVIETROUTE_LOCAL_ENV_FILE="$PROJECT_DIR$/.env.oracle.local"`, giữ các VM option khác. Nếu đã có biến môi trường `VIETROUTE_LOCAL_ENV_FILE`, sửa nó về cùng file vì launcher ưu tiên biến môi trường hơn system property. Không điền mật khẩu vào `.run/*.xml`.
+
+   Luồng chọn cấu hình: launcher chọn file local → mỗi giá trị lấy từ **OS/IDE trước**, **file local sau**, cuối cùng **properties mặc định**. Kiểm cả biến `VIETROUTE_DB_*` trong Edit Configurations và môi trường hệ điều hành; sửa/bỏ biến cũ trỏ sang PostgreSQL hoặc `VR_ADMIN`. Với Oracle, `VIETROUTE_DB_USER` và `VIETROUTE_DB_SCHEMA` cùng là `VIETROUTE_APP`, URL trỏ `PDB_VIETROUTE`. File local được chọn không ghi đè biến OS/IDE.
+
+   Bấm **Run** (▶), kiểm dòng `Nguồn DB local`/`event=database_configuration` để biết nguồn cấu hình rồi đợi:
    `VietRoute đã chạy: http://localhost:8080/login?lang=vi`
 4. Quay lại SQL*Plus kiểm tra 22 bảng đã sinh ra trong `VIETROUTE_APP`:
 
 ```sql
-CONNECT vietroute_app/<mat_khau_app>@localhost:1521/PDB_VIETROUTE
+CONNECT VIETROUTE_APP@//localhost:1521/PDB_VIETROUTE
 SET LINESIZE 180 PAGESIZE 60
 SELECT table_name FROM user_tables ORDER BY table_name;
 SELECT COUNT(*) AS so_nha_xe FROM carriers;
 SELECT COUNT(*) AS so_chuyen FROM carrier_trips;
+SELECT COUNT(*) AS so_buoc_migration FROM vietroute_schema_history;
 ```
+
+5. Mở URL app in trong console, đăng nhập bằng tài khoản bootstrap đã cấu hình trong file local. Mật khẩu đăng nhập web khác mật khẩu Oracle `VIETROUTE_APP`. Khi kiểm xong lần đầu, dừng app, đặt bốn cờ init ở mục 2 về `false` rồi chạy lại; kiểm đăng nhập và dữ liệu còn nguyên. Khi có migration/cập nhật quyền cần áp dụng tiếp, bật lại đúng cờ theo quy trình vận hành, không xóa history.
+6. Khi đổi mật khẩu `VIETROUTE_APP`: dừng app → đổi trong Oracle theo Bước 5 → sửa `VIETROUTE_DB_PASSWORD` tại nguồn thực sự đang có ưu tiên → thử đăng nhập SQL*Plus mới → chạy lại app. Khi muốn dùng PostgreSQL: dừng app → trỏ `VIETROUTE_LOCAL_ENV_FILE` về file PostgreSQL → kiểm các biến OS/IDE → chạy lại. WAR/Tomcat triển khai không tự đọc file local này; phải cấp các biến `VIETROUTE_DB_*` cho tiến trình Tomcat theo [hướng dẫn local](../01-bat-dau/CHAY_LOCAL.md).
+
+**App làm gì ở lần khởi tạo:** `DatabaseInitializer.afterPropertiesSet()` chỉ chạy khi `DB_INIT` bật. Nhánh Oracle kiểm schema đã chuẩn bị, tạo `vietroute_schema_history` nếu chưa có, đọc manifest Oracle và chạy migration trước khi khởi tạo auth/danh mục. Business init dùng cờ riêng. Hibernate không tự sinh bảng thay migration; app cũng không tự chạy `CREATE USER` hoặc `CREATE TABLESPACE`.
+
+**Nếu Run lỗi, tìm dòng `Caused by` đầu tiên hoặc mã `ORA-...`:**
+
+| Lỗi/hiện tượng | Kiểm tra trước | Cách xử lý |
+|---|---|---|
+| `ORA-01017` | Username/password và PDB/service | User có tồn tại trong đúng PDB không? Kiểm kết nối SQL*Plus ở Bước 2; không thử mật khẩu liên tục |
+| `ORA-01435` hoặc user query không có dòng | Schema cấu hình chưa tồn tại ở PDB | Quản trị tạo user ở Bước 2; `CURRENT_SCHEMA` không tạo user mới |
+| `ORA-01031` | Quyền của user ứng dụng | Đối chiếu `DBA_SYS_PRIVS` và bộ grant Bước 2, không cấp `DBA` để né lỗi |
+| `ORA-01950` | Default tablespace/quota | Đối chiếu `DBA_TS_QUOTAS`, cấp quota trên đúng tablespace ứng dụng |
+| `ORA-00942` khi schema còn rỗng | Cờ `DB_INIT`, user/schema/PDB đang kết nối | Kiểm nguồn env và cờ init; lỗi này cũng có thể do thiếu quyền hoặc migration lỗi trước đó |
+| `ORA-28000` / `ORA-28001` | Account locked / password expired | Quản trị xử lý đúng trạng thái theo Bước 5; đồng bộ lại password JDBC khi đã đổi |
+| `VIETROUTE_DB_VENDOR does not match VIETROUTE_DB_URL` | Vendor và URL ở các nguồn OS/IDE/local/default | Đặt đồng bộ năm giá trị DB, tránh chỉ đổi file mặc định trong source |
+| `Application tables are missing migration history` | Có bảng nhưng không có history hợp lệ | Dừng và kiểm backup/history; không xóa bảng hoặc tạo history giả để app chạy tiếp |
+| `Applied migration checksum changed` | Tệp migration khác bản đã áp dụng | Khôi phục đúng tệp theo Git và đối chiếu môi trường, không sửa checksum trong DB |
+
+Không coi dòng cuối `Ứng dụng chưa khởi động` là nguyên nhân gốc. Khi gửi lỗi cho người hỗ trợ, chỉ gửi mã `ORA-...`, đoạn `Caused by` liên quan và nguồn cấu hình; che password, cookie, token và thông tin kết nối nhạy cảm.
 
 ### Bước 5. Đổi, mở khóa và kiểm tra mật khẩu đúng lớp
 
@@ -730,3 +804,108 @@ DROP ROLE vr_edit_role;
 DROP USER vr_dev CASCADE;
 DROP USER vr_viewer CASCADE;
 ```
+
+Chỉ chạy từng lệnh cho user/role thực sự có; lỗi `ORA-01918` hoặc `ORA-01919` nghĩa là user/role đó không tồn tại. Nếu đã tạo `VR_REPORT` ở Bước 5 và muốn dọn luôn thì kiểm object trước rồi xóa riêng user thực hành này. Phần trên giữ `VIETROUTE_APP` và `VIETROUTE_TBS` để web tiếp tục dùng.
+
+### Dọn toàn bộ schema ứng dụng và tablespace để gõ lại
+
+Đây là nhánh **làm lại bài trên Oracle local học tập**, xóa dữ liệu `VIETROUTE_APP` và cả datafile của `VIETROUTE_TBS`. Các lệnh `DROP` là DDL, không thể dùng `ROLLBACK` để lấy lại dữ liệu. Nếu còn cần dữ liệu thì xuất Data Pump/backup và kiểm khả năng phục hồi trước. Không chạy nhánh này trên DB đang phục vụ ứng dụng thật. Hướng dẫn chỉ mô tả thao tác; chưa có lệnh xóa nào được chạy trên máy bạn.
+
+**1. Dừng kết nối và kiểm đúng PDB.** Stop web trong IntelliJ/Tomcat, đóng các connection `VIETROUTE_APP`/user thực hành ở SQL Developer và SQL*Plus. Mở session quản trị:
+
+```sql
+CONNECT / AS SYSDBA
+ALTER SESSION SET CONTAINER = PDB_VIETROUTE;
+SHOW CON_NAME
+SHOW USER
+
+SELECT sid, serial#, username, status, program
+  FROM v$session
+ WHERE con_id = SYS_CONTEXT('USERENV', 'CON_ID')
+   AND username IN ('VIETROUTE_APP', 'VR_DEV', 'VR_VIEWER', 'VR_REPORT');
+```
+
+Chỉ tiếp tục khi đúng `PDB_VIETROUTE` và đã đóng các phiên cần xóa. `ORA-01940` khi `DROP USER` nghĩa là còn phiên kết nối; quay lại đóng app/công cụ đang giữ kết nối, không chạy lại `DROP` liên tục.
+
+**2. Kiểm phạm vi trước khi xóa.** Không suy rằng tablespace chỉ có dữ liệu của `VIETROUTE_APP` vì tên là `VIETROUTE_TBS`:
+
+```sql
+SELECT tablespace_name, status, contents
+  FROM dba_tablespaces WHERE tablespace_name IN ('VIETROUTE_TBS', 'USERS');
+SELECT file_name, bytes, autoextensible
+  FROM dba_data_files WHERE tablespace_name = 'VIETROUTE_TBS';
+SELECT username, default_tablespace
+  FROM dba_users
+ WHERE default_tablespace = 'VIETROUTE_TBS'
+    OR username IN ('VIETROUTE_APP', 'VR_ADMIN', 'VR_DEV', 'VR_VIEWER', 'VR_REPORT');
+SELECT owner, segment_type, COUNT(*) AS segment_count
+  FROM dba_segments WHERE tablespace_name = 'VIETROUTE_TBS'
+ GROUP BY owner, segment_type ORDER BY owner, segment_type;
+SELECT username, tablespace_name, bytes, max_bytes
+  FROM dba_ts_quotas WHERE tablespace_name = 'VIETROUTE_TBS';
+SELECT property_name, property_value
+  FROM database_properties
+ WHERE property_name IN ('DEFAULT_PERMANENT_TABLESPACE', 'DEFAULT_TEMP_TABLESPACE');
+```
+
+Nếu truy vấn cho thấy **`VR_ADMIN` đang dùng `VIETROUTE_TBS` làm default tablespace**, giữ tài khoản này và xử lý default ở bước 4; không xóa `VR_ADMIN` chỉ để xóa tablespace. Kết quả kiểm local trước khi đổi quy ước tên ghi nhận `VR_ADMIN` dùng tablespace cũ `VR_TBS`; đây không phải bằng chứng `VIETROUTE_TBS` đã tồn tại. Các lệnh dọn dưới đây chỉ nhắm `VIETROUTE_TBS`, không dọn tablespace cũ. Nếu có segment của `VR_ADMIN` hoặc bất kỳ schema cần giữ nào trong `VIETROUTE_TBS`, dừng nhánh xóa để sao lưu/di chuyển đối tượng trước. Đổi default tablespace không di chuyển bảng/index đã có. Không xóa `SYSTEM`, `SYSAUX`, tablespace UNDO hoặc TEMP.
+
+**3. Xóa user/schema của bài học.** Chỉ gõ từng dòng tương ứng với user có tồn tại và đã quyết định bỏ toàn bộ dữ liệu. Nếu mục tiêu chỉ là xóa schema ứng dụng thì chỉ dùng dòng `VIETROUTE_APP`; các dòng còn lại là tùy chọn dọn bài thực hành:
+
+```sql
+DROP USER VIETROUTE_APP CASCADE;
+```
+
+```sql
+-- Tùy chọn: chỉ chạy với user thực hành có tồn tại và cần xóa
+DROP USER VR_DEV CASCADE;
+DROP USER VR_VIEWER CASCADE;
+DROP USER VR_REPORT CASCADE;
+```
+
+`CASCADE` xóa object thuộc user, kể cả object nằm ở tablespace khác; không chỉ xóa phần ở `VIETROUTE_TBS`. Lệnh này không tự xóa tablespace và không tự xóa các role. Dọn `VR_READ_ROLE`/`VR_EDIT_ROLE` riêng theo mục trước nếu đã tạo và không cần giữ. Tham khảo [Oracle DROP USER](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/DROP-USER.html).
+
+**4. Tách tài khoản cần giữ khỏi default `VIETROUTE_TBS`.** Nếu truy vấn bước 2 xác nhận tablespace thường `USERS` tồn tại trong chính PDB này, dùng nó làm default mới cho `VR_ADMIN`:
+
+```sql
+ALTER USER VR_ADMIN DEFAULT TABLESPACE USERS;
+```
+
+Chỉ chạy khi `VR_ADMIN` tồn tại. Với user khác cần giữ đang có default `VIETROUTE_TBS`, chọn tablespace đích hợp lệ và xử lý tương tự; nếu có object thì còn phải di chuyển object trước. Nếu `DEFAULT_PERMANENT_TABLESPACE` của PDB đang là `VIETROUTE_TBS`, đổi default của PDB sang `USERS` sau khi kiểm tablespace đích:
+
+```sql
+-- Chỉ chạy khi default permanent tablespace hiện tại thực sự là VIETROUTE_TBS
+ALTER DATABASE DEFAULT TABLESPACE USERS;
+```
+
+Nếu không có `USERS`, chọn/tạo một tablespace thường khác theo cấu hình của bạn rồi thay tên đích; không gõ hai lệnh trên nguyên xi. Không tự chuyển dữ liệu hoặc xóa tài khoản khác để vượt lỗi.
+
+**5. Kiểm lại rồi xóa tablespace và datafile.** Chạy lại ba truy vấn sau; chỉ tiếp tục khi không còn segment cần giữ, không còn user dùng default `VIETROUTE_TBS`, và PDB không dùng nó làm default:
+
+```sql
+SELECT owner, segment_name, segment_type
+  FROM dba_segments WHERE tablespace_name = 'VIETROUTE_TBS';
+SELECT username FROM dba_users WHERE default_tablespace = 'VIETROUTE_TBS';
+SELECT property_name, property_value
+  FROM database_properties WHERE property_value = 'VIETROUTE_TBS';
+```
+
+Sau khi các điều kiện trên đã đạt, gõ bằng session quản trị trong `PDB_VIETROUTE`:
+
+```sql
+DROP TABLESPACE VIETROUTE_TBS INCLUDING CONTENTS AND DATAFILES;
+```
+
+`INCLUDING CONTENTS` xóa nội dung; `AND DATAFILES` yêu cầu Oracle xóa cả file vật lý trên máy chủ. Không xóa `.dbf` bằng File Explorer trước. Nếu Oracle báo phụ thuộc/ràng buộc thì kiểm đối tượng liên quan; không thêm `CASCADE CONSTRAINTS` để bỏ qua dữ liệu của schema khác. Nếu hệ điều hành không xóa được file, kiểm alert log và đường dẫn đã ghi ở bước 2, không suy rằng thông báo xóa tablespace bảo đảm mọi file đã biến mất. Tham khảo [Oracle quản lý và xóa tablespace](https://docs.oracle.com/en/database/oracle/oracle-database/26/admin/managing-tablespaces.html).
+
+**6. Xác nhận và gõ lại từ đầu.**
+
+```sql
+SELECT username FROM dba_users WHERE username = 'VIETROUTE_APP';
+SELECT tablespace_name FROM dba_tablespaces WHERE tablespace_name = 'VIETROUTE_TBS';
+SELECT file_name FROM dba_data_files WHERE tablespace_name = 'VIETROUTE_TBS';
+SELECT username, account_status, default_tablespace
+  FROM dba_users WHERE username = 'VR_ADMIN';
+```
+
+Ba truy vấn đầu không có dòng; `VR_ADMIN` vẫn có nếu trước đó tồn tại. PDB và dịch vụ Oracle vẫn được giữ. Quay về **Bước 2** tạo `VIETROUTE_TBS` → tạo `VIETROUTE_APP`/grant/quota → kiểm đăng nhập → **Bước 4** cấu hình `.env.oracle.local`, bật đủ bốn cờ init và Run. Không cần tạo lại PDB và không chép history/bảng cũ vào schema mới. Sau khi app khởi tạo thành công, kiểm bảng/history/dữ liệu rồi tắt cờ init như hướng dẫn.

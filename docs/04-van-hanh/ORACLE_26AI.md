@@ -1,6 +1,6 @@
 # Sổ tay Quản trị Hệ Cơ sở dữ liệu Oracle 26ai (A–Z cho Môn học & Thực hành VietRoute)
 
-Tài liệu này là hướng dẫn thực hành và ôn tập **Quản trị Hệ Cơ sở dữ liệu Oracle** trực tiếp trên môi trường local **Oracle Database 26ai Free (`23.26.3.0.0`)** đang cài trên máy (`CDB = FREE`, `PDB = FREEPDB1`) cùng schema ứng dụng thật **VietRoute (`VIETROUTE_APP`, 22 bảng, 46 tài khoản, 977+ chuyến, 3.866 đơn)**.
+Tài liệu này là hướng dẫn thực hành và ôn tập **Quản trị Hệ Cơ sở dữ liệu Oracle** trên **Oracle Database 26ai Free**. User/schema ứng dụng thống nhất là **`VIETROUTE_APP`**, tách khỏi tài khoản `VR_ADMIN`. Các ví dụ dưới đây dùng `FREEPDB1`; với PDB học hiện tại `PDB_VIETROUTE`, thay tên container/service tương ứng ở toàn bộ lệnh. Xem [hướng dẫn thi Oracle](THUC_HANH_THI_ORACLE_VIETROUTE.md) để làm theo bộ tên `PDB_VIETROUTE` / `VIETROUTE_TBS` / `VIETROUTE_APP`. Số bảng và dữ liệu phải kiểm sau khi khởi tạo, không suy từ ví dụ trong tài liệu.
 
 > **Trạng thái trong VietRoute:** Ứng dụng hỗ trợ chạy song song cả **PostgreSQL** và **Oracle Database 26ai** (`ojdbc17`, `OracleDialect`, `src/main/resources/database/oracle.properties`, `OracleJdbcDialect`, bộ migration riêng `src/main/resources/db/migration/oracle/*`, kiểm thử `OracleIntegrationTest`). Chuyển đổi DB qua `VIETROUTE_DB_VENDOR=postgresql|oracle` trong `.env` local.
 
@@ -159,19 +159,19 @@ Mọi thao tác quản trị Tablespace cho ứng dụng đều thực hiện **
 ALTER SESSION SET CONTAINER = FREEPDB1;
 
 -- 1. Tạo Permanent Tablespace (tự động mở rộng)
-CREATE TABLESPACE VIETROUTE_DATA
-  DATAFILE 'C:\app\ZimJi\product\26ai\oradata\FREE\FREEPDB1\vietroute_data01.dbf'
+CREATE TABLESPACE VIETROUTE_TBS
+  DATAFILE 'C:\app\ZimJi\product\26ai\oradata\FREE\FREEPDB1\vietroute_tbs01.dbf'
   SIZE 50M AUTOEXTEND ON NEXT 10M MAXSIZE 2G
   EXTENT MANAGEMENT LOCAL AUTOALLOCATE
   SEGMENT SPACE MANAGEMENT AUTO;
 
 -- 2. Thêm Datafile thứ 2 vào Tablespace khi cần mở rộng dung lượng
-ALTER TABLESPACE VIETROUTE_DATA
-  ADD DATAFILE 'C:\app\ZimJi\product\26ai\oradata\FREE\FREEPDB1\vietroute_data02.dbf'
+ALTER TABLESPACE VIETROUTE_TBS
+  ADD DATAFILE 'C:\app\ZimJi\product\26ai\oradata\FREE\FREEPDB1\vietroute_tbs02.dbf'
   SIZE 50M AUTOEXTEND ON NEXT 10M MAXSIZE 2G;
 
 -- 3. Resize trực tiếp một Datafile
-ALTER DATABASE DATAFILE 'C:\app\ZimJi\product\26ai\oradata\FREE\FREEPDB1\vietroute_data01.dbf'
+ALTER DATABASE DATAFILE 'C:\app\ZimJi\product\26ai\oradata\FREE\FREEPDB1\vietroute_tbs01.dbf'
   RESIZE 100M;
 
 -- 4. Tạo Temporary Tablespace riêng (phục vụ SORT / HASH JOIN)
@@ -180,10 +180,10 @@ CREATE TEMPORARY TABLESPACE VIETROUTE_TEMP
   SIZE 50M AUTOEXTEND ON NEXT 10M MAXSIZE 1G;
 
 -- 5. Đổi chế độ READ ONLY / READ WRITE hoặc OFFLINE / ONLINE
-ALTER TABLESPACE VIETROUTE_DATA READ ONLY;
-ALTER TABLESPACE VIETROUTE_DATA READ WRITE;
-ALTER TABLESPACE VIETROUTE_DATA OFFLINE NORMAL;
-ALTER TABLESPACE VIETROUTE_DATA ONLINE;
+ALTER TABLESPACE VIETROUTE_TBS READ ONLY;
+ALTER TABLESPACE VIETROUTE_TBS READ WRITE;
+ALTER TABLESPACE VIETROUTE_TBS OFFLINE NORMAL;
+ALTER TABLESPACE VIETROUTE_TBS ONLINE;
 
 -- 6. Xóa Tablespace thực hành kèm xóa file vật lý
 -- DROP TABLESPACE TBS_LAB INCLUDING CONTENTS AND DATAFILES;
@@ -284,10 +284,10 @@ SELECT profile, resource_name, resource_type, limit
 | Cấp | User / Role | Tablespace & Quota | Nguyên tắc quyền tối thiểu (Least Privilege) |
 |---|---|---|---|
 | **Cấp 0** | `SYS`, `SYSTEM` | `SYSTEM` / `SYSAUX` | Quản trị lõi CDB/PDB, cứu hộ hệ thống. **Tuyệt đối không dùng chạy app.** |
-| **Cấp 1** | `VIETROUTE_ADMIN` (`VIETROUTE_ROLE_ADMIN`) | `VIETROUTE_DATA` (`UNLIMITED`) | Quản trị schema dự án: tạo bảng, view, sequence, procedure, trigger, synonym, type. |
-| **Cấp 2** | `VIETROUTE_APP` (`VIETROUTE_ROLE_APP`) | `VIETROUTE_DATA` (`UNLIMITED`) | **Tài khoản chạy ứng dụng VietRoute**, sở hữu toàn bộ 22 bảng nghiệp vụ. |
-| **Cấp 3** | `VIETROUTE_DEV` (`VIETROUTE_ROLE_APP` + `CREATE SYNONYM`) | `VIETROUTE_DATA` (`500M`) | Tài khoản phát triển/thực hành DDL/DML độc lập, không ảnh hưởng dữ liệu chính. |
-| **Cấp 4** | `VIETROUTE_RO` (`VIETROUTE_ROLE_RO`) | `VIETROUTE_DATA` (`0M`) | **Chỉ đọc (Read-Only)**: chỉ có `CREATE SESSION`, không tạo được bảng, chỉ đọc bảng/view được cấp tường minh. |
+| **Cấp 1** | `VIETROUTE_ADMIN` (`VIETROUTE_ROLE_ADMIN`) | `VIETROUTE_TBS` (`UNLIMITED`) | Quản trị schema dự án: tạo bảng, view, sequence, procedure, trigger, synonym, type. |
+| **Cấp 2** | `VIETROUTE_APP` (`VIETROUTE_ROLE_APP`) | `VIETROUTE_TBS` (`UNLIMITED`) | **Tài khoản chạy ứng dụng VietRoute**, sở hữu toàn bộ 22 bảng nghiệp vụ. |
+| **Cấp 3** | `VIETROUTE_DEV` (`VIETROUTE_ROLE_APP` + `CREATE SYNONYM`) | `VIETROUTE_TBS` (`500M`) | Tài khoản phát triển/thực hành DDL/DML độc lập, không ảnh hưởng dữ liệu chính. |
+| **Cấp 4** | `VIETROUTE_RO` (`VIETROUTE_ROLE_RO`) | `VIETROUTE_TBS` (`0M`) | **Chỉ đọc (Read-Only)**: chỉ có `CREATE SESSION`, không tạo được bảng, chỉ đọc bảng/view được cấp tường minh. |
 
 ### Kịch bản SQL tạo mới từ A–Z (dùng để học & tái tạo)
 
@@ -310,27 +310,27 @@ GRANT CREATE SESSION TO VIETROUTE_ROLE_RO;
 
 -- Bước 2: Tạo User gắn với Tablespace & Quota rõ ràng
 CREATE USER VIETROUTE_ADMIN IDENTIFIED BY "<MAT_KHAU_ADMIN>"
-  DEFAULT TABLESPACE VIETROUTE_DATA
+  DEFAULT TABLESPACE VIETROUTE_TBS
   TEMPORARY TABLESPACE TEMP
-  QUOTA UNLIMITED ON VIETROUTE_DATA;
+  QUOTA UNLIMITED ON VIETROUTE_TBS;
 GRANT VIETROUTE_ROLE_ADMIN TO VIETROUTE_ADMIN;
 
 CREATE USER VIETROUTE_APP IDENTIFIED BY "<MAT_KHAU_APP>"
-  DEFAULT TABLESPACE VIETROUTE_DATA
+  DEFAULT TABLESPACE VIETROUTE_TBS
   TEMPORARY TABLESPACE TEMP
-  QUOTA UNLIMITED ON VIETROUTE_DATA;
+  QUOTA UNLIMITED ON VIETROUTE_TBS;
 GRANT VIETROUTE_ROLE_APP TO VIETROUTE_APP;
 
 CREATE USER VIETROUTE_DEV IDENTIFIED BY "<MAT_KHAU_DEV>"
-  DEFAULT TABLESPACE VIETROUTE_DATA
+  DEFAULT TABLESPACE VIETROUTE_TBS
   TEMPORARY TABLESPACE TEMP
-  QUOTA 500M ON VIETROUTE_DATA;
+  QUOTA 500M ON VIETROUTE_TBS;
 GRANT VIETROUTE_ROLE_APP, CREATE SYNONYM TO VIETROUTE_DEV;
 
 CREATE USER VIETROUTE_RO IDENTIFIED BY "<MAT_KHAU_RO>"
-  DEFAULT TABLESPACE VIETROUTE_DATA
+  DEFAULT TABLESPACE VIETROUTE_TBS
   TEMPORARY TABLESPACE TEMP
-  QUOTA 0 ON VIETROUTE_DATA;
+  QUOTA 0 ON VIETROUTE_TBS;
 GRANT VIETROUTE_ROLE_RO TO VIETROUTE_RO;
 ```
 
@@ -350,7 +350,7 @@ ALTER USER VIETROUTE_DEV ACCOUNT LOCK;
 ALTER USER VIETROUTE_DEV ACCOUNT UNLOCK;
 
 -- Tăng/giảm Quota trên Tablespace
-ALTER USER VIETROUTE_DEV QUOTA 200M ON VIETROUTE_DATA;
+ALTER USER VIETROUTE_DEV QUOTA 200M ON VIETROUTE_TBS;
 
 -- Xóa tài khoản (thêm CASCADE nếu user đã sở hữu bảng/đối tượng)
 -- DROP USER <TEN_USER> CASCADE;
@@ -438,7 +438,7 @@ SELECT role, privilege, admin_option
 -- 5. Kiểm tra Object Privileges trên bảng/view
 SELECT grantee, owner, table_name, privilege, grantable
   FROM dba_tab_privs
- WHERE grantee LIKE 'VIETROUTE%' OR owner = 'VIETROUTE_APP'
+ WHERE grantee LIKE 'VIETROUTE%' OR grantee = 'VIETROUTE_APP' OR owner = 'VIETROUTE_APP'
  ORDER BY grantee, table_name, privilege;
 
 -- 6. Kiểm tra Quota của User trên Tablespace
@@ -616,7 +616,7 @@ SELECT event_timestamp, dbusername, action_name, object_schema, object_name, ret
 4. **Tại sao phải phân biệt `CDB$ROOT` và `PDB` (`FREEPDB1`)?**
    - `CDB$ROOT` quản lý hạ tầng chung và Common User (`C##`); dữ liệu ứng dụng, tablespace riêng và Local User luôn đặt trong PDB để cô lập, dễ clone/unplug/plug và bảo mật.
 5. **Tạo user xong nhưng tạo bảng báo lỗi `ORA-01950: no privileges on tablespace` là do đâu?**
-   - User có `CREATE TABLE` nhưng chưa được cấp **Quota** (`ALTER USER ... QUOTA ... ON VIETROUTE_DATA;`).
+   - User có `CREATE TABLE` nhưng chưa được cấp **Quota** (`ALTER USER ... QUOTA ... ON VIETROUTE_TBS;`).
 6. **Phân biệt `WITH ADMIN OPTION` và `WITH GRANT OPTION` khi `REVOKE`?**
    - `WITH ADMIN OPTION` (System Privilege / Role) **không** thu hồi dây chuyền; `WITH GRANT OPTION` (Object Privilege) **có** thu hồi dây chuyền (Cascade Revoke).
 7. **Tại sao nên cấp quyền qua `ROLE` thay vì cấp trực tiếp cho từng User?**
